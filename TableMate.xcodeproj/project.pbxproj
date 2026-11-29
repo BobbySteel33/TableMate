@@ -1,0 +1,424 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		TM001001 /* TableMateApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = TM002001 /* TableMateApp.swift */; };
+		TM001002 /* Session.swift in Sources */ = {isa = PBXBuildFile; fileRef = TM002002 /* Session.swift */; };
+		TM001003 /* CheckIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = TM002003 /* CheckIn.swift */; };
+		TM001004 /* Hand.swift in Sources */ = {isa = PBXBuildFile; fileRef = TM002004 /* Hand.swift */; };
+		TM001005 /* SampleData.swift in Sources */ = {isa = PBXBuildFile; fileRef = TM002005 /* SampleData.swift */; };
+		TM001006 /* NotificationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = TM002006 /* NotificationManager.swift */; };
+		TM001007 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = TM002007 /* HomeView.swift */; };
+		TM001008 /* NewSessionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = TM002008 /* NewSessionView.swift */; };
+		TM001009 /* LiveSessionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = TM002009 /* LiveSessionView.swift */; };
+		TM001010 /* CheckInSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = TM002010 /* CheckInSheetView.swift */; };
+		TM001011 /* SessionSummaryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = TM002011 /* SessionSummaryView.swift */; };
+		TM001012 /* SessionHistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = TM002012 /* SessionHistoryView.swift */; };
+		TM001013 /* PokerTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = TM002013 /* PokerTheme.swift */; };
+		TM001014 /* ChipIconView.swift in Sources */ = {isa = PBXBuildFile; fileRef = TM002014 /* ChipIconView.swift */; };
+		TM001015 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = TM002015 /* Assets.xcassets */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		TM000001 /* TableMate.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TableMate.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		TM002001 /* TableMateApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TableMateApp.swift; sourceTree = "<group>"; };
+		TM002002 /* Session.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Session.swift; sourceTree = "<group>"; };
+		TM002003 /* CheckIn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CheckIn.swift; sourceTree = "<group>"; };
+		TM002004 /* Hand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Hand.swift; sourceTree = "<group>"; };
+		TM002005 /* SampleData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SampleData.swift; sourceTree = "<group>"; };
+		TM002006 /* NotificationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationManager.swift; sourceTree = "<group>"; };
+		TM002007 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
+		TM002008 /* NewSessionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewSessionView.swift; sourceTree = "<group>"; };
+		TM002009 /* LiveSessionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveSessionView.swift; sourceTree = "<group>"; };
+		TM002010 /* CheckInSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CheckInSheetView.swift; sourceTree = "<group>"; };
+		TM002011 /* SessionSummaryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionSummaryView.swift; sourceTree = "<group>"; };
+		TM002012 /* SessionHistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionHistoryView.swift; sourceTree = "<group>"; };
+		TM002013 /* PokerTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PokerTheme.swift; sourceTree = "<group>"; };
+		TM002014 /* ChipIconView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChipIconView.swift; sourceTree = "<group>"; };
+		TM002015 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		TM002016 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		TM000101 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		TM000000 = {
+			isa = PBXGroup;
+			children = (
+				TM000010 /* TableMate */,
+				TM000020 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		TM000010 /* TableMate */ = {
+			isa = PBXGroup;
+			children = (
+				TM000011 /* App */,
+				TM000012 /* Models */,
+				TM000013 /* Services */,
+				TM000014 /* Views */,
+				TM000015 /* Resources */,
+			);
+			path = TableMate;
+			sourceTree = "<group>";
+		};
+		TM000011 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				TM002001 /* TableMateApp.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		TM000012 /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				TM002002 /* Session.swift */,
+				TM002003 /* CheckIn.swift */,
+				TM002004 /* Hand.swift */,
+				TM002005 /* SampleData.swift */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
+		TM000013 /* Services */ = {
+			isa = PBXGroup;
+			children = (
+				TM002006 /* NotificationManager.swift */,
+			);
+			path = Services;
+			sourceTree = "<group>";
+		};
+		TM000014 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				TM002007 /* HomeView.swift */,
+				TM002008 /* NewSessionView.swift */,
+				TM002009 /* LiveSessionView.swift */,
+				TM002010 /* CheckInSheetView.swift */,
+				TM002011 /* SessionSummaryView.swift */,
+				TM002012 /* SessionHistoryView.swift */,
+				TM000016 /* Components */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		TM000016 /* Components */ = {
+			isa = PBXGroup;
+			children = (
+				TM002013 /* PokerTheme.swift */,
+				TM002014 /* ChipIconView.swift */,
+			);
+			path = Components;
+			sourceTree = "<group>";
+		};
+		TM000015 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				TM002015 /* Assets.xcassets */,
+				TM002016 /* Info.plist */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		TM000020 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				TM000001 /* TableMate.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		TM000002 /* TableMate */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = TM000030 /* Build configuration list for PBXNativeTarget "TableMate" */;
+			buildPhases = (
+				TM000100 /* Sources */,
+				TM000101 /* Frameworks */,
+				TM000102 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = TableMate;
+			productName = TableMate;
+			productReference = TM000001 /* TableMate.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		TM000003 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1500;
+				LastUpgradeCheck = 1500;
+				TargetAttributes = {
+					TM000002 = {
+						CreatedOnToolsVersion = 15.0;
+					};
+				};
+			};
+			buildConfigurationList = TM000040 /* Build configuration list for PBXProject "TableMate" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = TM000000;
+			productRefGroup = TM000020 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				TM000002 /* TableMate */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		TM000102 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				TM001015 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		TM000100 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				TM001001 /* TableMateApp.swift in Sources */,
+				TM001002 /* Session.swift in Sources */,
+				TM001003 /* CheckIn.swift in Sources */,
+				TM001004 /* Hand.swift in Sources */,
+				TM001005 /* SampleData.swift in Sources */,
+				TM001006 /* NotificationManager.swift in Sources */,
+				TM001007 /* HomeView.swift in Sources */,
+				TM001008 /* NewSessionView.swift in Sources */,
+				TM001009 /* LiveSessionView.swift in Sources */,
+				TM001010 /* CheckInSheetView.swift in Sources */,
+				TM001011 /* SessionSummaryView.swift in Sources */,
+				TM001012 /* SessionHistoryView.swift in Sources */,
+				TM001013 /* PokerTheme.swift in Sources */,
+				TM001014 /* ChipIconView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		TM000031 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_ASSET_PATHS = "";
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = TableMate/Resources/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Table Mate";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.tablemate.poker;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		TM000032 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_ASSET_PATHS = "";
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = TableMate/Resources/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Table Mate";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.tablemate.poker;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		TM000041 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDEFINED_CARRAIGE_RETURN = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		TM000042 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDEFINED_CARRAIGE_RETURN = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		TM000030 /* Build configuration list for PBXNativeTarget "TableMate" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				TM000031 /* Debug */,
+				TM000032 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		TM000040 /* Build configuration list for PBXProject "TableMate" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				TM000041 /* Debug */,
+				TM000042 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = TM000003 /* Project object */;
+}

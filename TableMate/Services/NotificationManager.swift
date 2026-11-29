@@ -1,0 +1,184 @@
+import Foundation
+import UserNotifications
+import Combine
+
+@MainActor
+public final class NotificationManager: NSObject, ObservableObject, UNUserNotificationCenterDelegate {
+    public static let shared = NotificationManager()
+
+    @Published public var authorizationStatus: UNAuthorizationStatus = .notDetermined
+    @Published public var pendingCheckInIdToOpen: UUID?
+    @Published public var pendingCheckInNumberToOpen: Int?
+    @Published public var showSettingsPrompt: Bool = false
+
+    public static let checkInActionIdentifier = "TABLE_MATE_CHECK_IN_ACTION"
+    public static let checkInCategoryIdentifier = "TABLE_MATE_CHECK_IN_CATEGORY"
+    public static let notificationSessionIdKey = "sessionId"
+    public static let notificationCheckInNumberKey = "checkInNumber"
+    public static let notificationCheckInIdKey = "checkInId"
+
+    override private init() {
+        super.init()
+        UNUserNotificationCenter.current().delegate = self
+        Task {
+            await updateAuthorizationStatus()
+        }
+        setupNotificationCategories()
+    }
+
+    public func updateAuthorizationStatus() async {
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        self.authorizationStatus = settings.authorizationStatus
+    }
+
+    public func requestAuthorization() async -> Bool {
+        do {
+            let granted = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
+            await updateAuthorizationStatus()
+            return granted
+        } catch {
+            print("Failed to request notification permission: \(error)")
+            await updateAuthorizationStatus()
+            return false
+        }
+    }
+
+    private func setupNotificationCategories() {
+        let openAction = UNNotificationAction(
+            identifier: Self.checkInActionIdentifier,
+            title: "Log Hands Now",
+            options: [.foreground]
+        )
+        let category = UNNotificationCategory(
+            identifier: Self.checkInCategoryIdentifier,
+            actions: [openAction],
+            intentIdentifiers: [],
+            options: [.customDismissAction]
+        )
+        UNUserNotificationCenter.current().setNotificationCategories([category])
+    }
+
+    /// Schedule all session check-in notifications up front at start of session.
+    /// No background timers are used. iOS handles firing notifications independently.
+    public func scheduleSessionCheckIns(session: Session) {
+        // First cancel any old notifications to avoid conflict
+        cancelAllSessionNotifications()
+
+        let totalCheckIns = session.totalCheckInsPlanned
+        // iOS limits pending notifications to 64. A 6h session at 20m = 18 notifications.
+        let clampedCount = min(totalCheckIns, 60)
+        let intervalSeconds = TimeInterval(session.checkInIntervalMinutes * 60)
+        let startDate = session.createdAt
+
+        for i in 1...clampedCount {
+            let fireDate = startDate.addingTimeInterval(Double(i) * intervalSeconds)
+            guard fireDate > Date() else { continue }
+
+            let content = UNMutableNotificationContent()
+            content.title = "Table Mate Check-in #\(i)"
+            content.body = "Time to log hands for \(session.venue) \(session.game). Quick tap answers in under 10s!"
+            content.sound = .default
+            content.categoryIdentifier = Self.checkInCategoryIdentifier
+            content.userInfo = [
+                Self.notificationSessionIdKey: session.id.uuidString,
+                Self.notificationCheckInNumberKey: i
+            ]
+
+            let triggerInterval = fireDate.timeIntervalSince(Date())
+            guard triggerInterval > 0 else { continue }
+
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: triggerInterval, repeats: false)
+            let request = UNNotificationRequest(
+                identifier: "table_mate_checkin_\(session.id.uuidString)_\(i)",
+                content: content,
+                trigger: trigger
+            )
+
+            UNUserNotificationCenter.current().add(request) { error in
+                if let error = error {
+                    print("Error scheduling notification #\(i): \(error)")
+                }
+            }
+        }
+    }
+
+    /// On Pause: Cancel remaining scheduled prompts
+    public func pauseSession() {
+        cancelAllSessionNotifications()
+    }
+
+    /// On Resume: Reschedule remaining prompts restarting the clock from now
+    public func resumeSession(session: Session, completedCheckInsCount: Int) {
+        cancelAllSessionNotifications()
+
+        let totalCheckIns = session.totalCheckInsPlanned
+        let remaining = max(0, totalCheckIns - completedCheckInsCount)
+        guard remaining > 0 else { return }
+
+        let clampedCount = min(remaining, 60)
+        let intervalSeconds = TimeInterval(session.checkInIntervalMinutes * 60)
+
+        for offset in 1...clampedCount {
+            let checkInNumber = completedCheckInsCount + offset
+            let fireDelay = Double(offset) * intervalSeconds
+
+            let content = UNMutableNotificationContent()
+            content.title = "Table Mate Check-in #\(checkInNumber)"
+            content.body = "Break over! Time to log hands for \(session.venue) \(session.game)."
+            content.sound = .default
+            content.categoryIdentifier = Self.checkInCategoryIdentifier
+            content.userInfo = [
+                Self.notificationSessionIdKey: session.id.uuidString,
+                Self.notificationCheckInNumberKey: checkInNumber
+            ]
+
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: fireDelay, repeats: false)
+            let request = UNNotificationRequest(
+                identifier: "table_mate_checkin_\(session.id.uuidString)_\(checkInNumber)",
+                content: content,
+                trigger: trigger
+            )
+
+            UNUserNotificationCenter.current().add(request) { error in
+                if let error = error {
+                    print("Error scheduling resumed notification #\(checkInNumber): \(error)")
+                }
+            }
+        }
+    }
+
+    /// On End Session: Cancel all remaining prompts
+    public func endSession() {
+        cancelAllSessionNotifications()
+    }
+
+    public func cancelAllSessionNotifications() {
+        UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
+    }
+
+    // MARK: - UNUserNotificationCenterDelegate
+
+    // Present notification while app is in foreground
+    nonisolated public func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification
+    ) async -> UNNotificationPresentationOptions {
+        return [.banner, .sound, .badge]
+    }
+
+    // Handle user tap on notification (from banner, lock screen, or notification center)
+    nonisolated public func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse
+    ) async {
+        let userInfo = response.notification.request.content.userInfo
+        let checkInNum = userInfo[Self.notificationCheckInNumberKey] as? Int
+        let sessionIdStr = userInfo[Self.notificationSessionIdKey] as? String
+        let sessionId = sessionIdStr.flatMap { UUID(uuidString: $0) }
+
+        await MainActor.run {
+            self.pendingCheckInNumberToOpen = checkInNum
+            self.pendingCheckInIdToOpen = sessionId
+        }
+    }
+}
