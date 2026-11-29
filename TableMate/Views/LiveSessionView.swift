@@ -167,14 +167,30 @@ public struct LiveSessionView: View {
                 HStack(spacing: 4) {
                     Image(systemName: "plus.circle.fill")
                         .font(.system(size: 13, weight: .bold))
-                    Text("Log Hand")
+                    Text("Log")
                         .font(.system(size: 12, weight: .bold))
                 }
                 .foregroundColor(.black)
-                .padding(.horizontal, 10)
+                .padding(.horizontal, 9)
                 .padding(.vertical, 6)
                 .background(PokerTheme.primaryGreen)
-                .cornerRadius(12)
+                .cornerRadius(10)
+            }
+
+            Button(action: {
+                showingEndSessionSheet = true
+            }) {
+                HStack(spacing: 4) {
+                    Image(systemName: "stop.circle.fill")
+                        .font(.system(size: 13, weight: .bold))
+                    Text("End")
+                        .font(.system(size: 12, weight: .bold))
+                }
+                .foregroundColor(.white)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 6)
+                .background(PokerTheme.lossRed.opacity(0.9))
+                .cornerRadius(10)
             }
 
             Button(action: {
@@ -308,11 +324,20 @@ public struct LiveSessionView: View {
 
             Spacer()
 
-            HStack(spacing: 14) {
+            HStack(spacing: 10) {
                 themeMenuButton
-                Image(systemName: "video")
-                    .font(.system(size: 18))
-                    .foregroundColor(PokerTheme.iMessageBlue)
+
+                Button(action: {
+                    showingEndSessionSheet = true
+                }) {
+                    Text("End")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(.red)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(Color.red.opacity(0.18))
+                        .cornerRadius(8)
+                }
             }
         }
         .padding(.horizontal, 14)
@@ -640,9 +665,13 @@ public struct LiveSessionView: View {
                 Button(action: {
                     showingEndSessionSheet = true
                 }) {
-                    Text("Done")
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundColor(PokerTheme.notesYellow)
+                    Text("End Session")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(.red)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(Color.red.opacity(0.18))
+                        .cornerRadius(8)
                 }
             }
         }
