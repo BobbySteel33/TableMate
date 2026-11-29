@@ -47,16 +47,31 @@
 </head>
 <body class="p-2 sm:p-6 flex flex-col items-center justify-center min-h-screen poker-felt-bg">
 
-  <!-- Top Controller Bar -->
-  <div class="w-full max-w-sm mb-3 flex items-center justify-between text-xs text-gray-400 px-2">
-    <div class="flex items-center gap-2">
-      <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
-      <span class="font-medium text-emerald-400">Table Mate iPhone Simulator</span>
+  <!-- Top Controller Bar with Theme Switcher -->
+  <div class="w-full max-w-[390px] mb-3 flex flex-col gap-2 text-xs text-gray-400 px-1">
+    <div class="flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+        <span class="font-medium text-emerald-400">Table Mate iPhone Simulator</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button onclick="resetToSampleData()" class="hover:text-emerald-300 underline cursor-pointer">Reset</button>
+        <span>•</span>
+        <button onclick="switchScreen('home')" class="hover:text-emerald-300 underline cursor-pointer">Home</button>
+      </div>
     </div>
-    <div class="flex items-center gap-2">
-      <button onclick="resetToSampleData()" class="hover:text-emerald-300 underline cursor-pointer">Reset Data</button>
-      <span>•</span>
-      <button onclick="switchScreen('home')" class="hover:text-emerald-300 underline cursor-pointer">Home</button>
+    
+    <!-- 3-Theme Selector Bar -->
+    <div class="bg-[#121c15] p-1 rounded-xl border border-emerald-900/60 flex items-center justify-between gap-1 text-[11px]">
+      <button id="themeBtnFelt" onclick="setAppTheme('pokerFelt')" class="flex-1 py-1.5 rounded-lg bg-emerald-500 text-black font-bold transition flex items-center justify-center gap-1">
+        <span>♣️</span><span>Poker Felt</span>
+      </button>
+      <button id="themeBtnChat" onclick="setAppTheme('iMessage')" class="flex-1 py-1.5 rounded-lg text-gray-300 hover:text-white transition flex items-center justify-center gap-1">
+        <span>💬</span><span>iMessage</span>
+      </button>
+      <button id="themeBtnNotes" onclick="setAppTheme('appleNotes')" class="flex-1 py-1.5 rounded-lg text-gray-300 hover:text-white transition flex items-center justify-center gap-1">
+        <span>📝</span><span>Notes</span>
+      </button>
     </div>
   </div>
 
