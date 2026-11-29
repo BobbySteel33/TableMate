@@ -2,6 +2,13 @@ import SwiftUI
 import SwiftData
 import Combine
 
+public struct PendingHandMessage: Identifiable {
+    public let id = UUID()
+    public var tag: String
+    public var selectedOutcome: HandOutcome?
+    public var selectedMentalState: String?
+}
+
 public struct LiveSessionView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
@@ -16,6 +23,7 @@ public struct LiveSessionView: View {
     @State private var currentDate = Date()
     @State private var timerSubscription: Cancellable?
     @State private var chatDraftText: String = ""
+    @State private var pendingHandMessage: PendingHandMessage? = nil
 
     @ObservedObject private var notificationManager = NotificationManager.shared
 
@@ -28,7 +36,6 @@ public struct LiveSessionView: View {
         self.session = session
     }
 
-    // Next check-in time calculation
     private var nextCheckInRemainingFormatted: String {
         guard session.status == .active else {
             return "Paused"
@@ -93,7 +100,7 @@ public struct LiveSessionView: View {
         }
     }
 
-    // MARK: - THEME 1: POKER FELT VIEW (Original Casino Look)
+    // MARK: - THEME 1: POKER FELT VIEW
     private var pokerFeltView: some View {
         ZStack {
             PokerTheme.feltGradient
@@ -181,50 +188,63 @@ public struct LiveSessionView: View {
         .padding(.vertical, 4)
     }
 
-    // MARK: - THEME 2: STEALTH iMESSAGE CHAT VIEW
+    // MARK: - THEME 2: CONVERSATIONAL STEALTH iMESSAGE VIEW
     private var iMessageChatView: some View {
         ZStack {
             Color.black
                 .ignoresSafeArea()
 
             VStack(spacing: 0) {
-                // iMessage Top Contact Header Bar
                 iMessageHeaderBar
                 Divider().background(Color(white: 0.18))
 
-                // Chat Messages Thread
                 ScrollViewReader { proxy in
                     ScrollView {
                         VStack(spacing: 12) {
                             Text("Today \(session.dateFormatted)")
                                 .font(.system(size: 11, weight: .semibold))
-                                .foregroundColor(Color(white: 0.5))
+                                .foregroundColor(Color(white: 0.45))
                                 .padding(.top, 8)
 
-                            // Incoming system message: session started
+                            // Initial welcome message
                             iMessageIncomingBubble(
                                 text: "Session started: \(session.venue) \(session.game)\nBuy-in: $\(Int(session.buyIn)) • Check-ins every \(session.checkInIntervalMinutes)m",
                                 timestamp: session.dateFormatted
                             )
 
-                            // Check-in & Hand Bubbles
+                            // Previously completed hands
                             ForEach(session.hands.sorted(by: { $0.createdAt < $1.createdAt })) { hand in
                                 iMessageOutgoingBubble(
-                                    hand: hand,
+                                    text: hand.tag.isEmpty ? "Hand #\(hand.outcome?.title ?? "Played")" : hand.tag,
+                                    timestamp: formatTime(hand.createdAt)
+                                )
+                                iMessageIncomingBubble(
+                                    text: "Outcome: \(hand.outcome?.title ?? (hand.isSplit ? "Split pot" : "Recorded")) \(hand.pfr ? "(PFR)" : "")",
                                     timestamp: formatTime(hand.createdAt)
                                 )
                             }
 
-                            // Active Check-in prompt if running
-                            if session.status == .active {
+                            // Active pending hand conversation in progress
+                            if let pending = pendingHandMessage {
+                                // User's outgoing bubble
+                                iMessageOutgoingBubble(text: pending.tag, timestamp: "Just now")
+                                    .id("pending_user_bubble")
+
+                                // Bot's incoming question with checkable boxes
+                                iMessageQuestionBubble(pending: pending)
+                                    .id("pending_bot_bubble")
+                            }
+
+                            // Scheduled check-in prompt if active
+                            if session.status == .active && pendingHandMessage == nil {
                                 iMessageIncomingBubble(
-                                    text: "Check-in #\(session.completedCheckInsCount + 1): \(nextCheckInRemainingFormatted)\nTap an outcome below to log in <10s.",
+                                    text: "Check-in #\(session.completedCheckInsCount + 1): \(nextCheckInRemainingFormatted)\nType a hand tag below to record, or type 'None'.",
                                     timestamp: "Now"
                                 )
-                                .id("latest_prompt")
+                                .id("latest_checkin_prompt")
                             } else if session.status == .paused {
                                 iMessageIncomingBubble(
-                                    text: "Session is paused on break. Tap 'Resume' below when back at the table.",
+                                    text: "Break in progress. Type 'resume' or tap (+) to resume play.",
                                     timestamp: "Paused"
                                 )
                             }
@@ -232,9 +252,19 @@ public struct LiveSessionView: View {
                         .padding(.horizontal, 14)
                         .padding(.vertical, 12)
                     }
+                    .onChange(of: session.hands.count) { _, _ in
+                        withAnimation {
+                            proxy.scrollTo("latest_checkin_prompt", anchor: .bottom)
+                        }
+                    }
+                    .onChange(of: pendingHandMessage?.tag) { _, _ in
+                        withAnimation {
+                            proxy.scrollTo("pending_bot_bubble", anchor: .bottom)
+                        }
+                    }
                 }
 
-                // iMessage Bottom Quick-Reply & Typing Bar
+                // 100% Real iMessage Bottom Bar (Zero floating preset buttons)
                 iMessageBottomBar
             }
         }
@@ -257,7 +287,6 @@ public struct LiveSessionView: View {
             Spacer()
 
             VStack(spacing: 2) {
-                // Circular contact avatar
                 ZStack {
                     Circle()
                         .fill(Color(white: 0.35))
@@ -293,15 +322,13 @@ public struct LiveSessionView: View {
 
     private func iMessageIncomingBubble(text: String, timestamp: String) -> some View {
         HStack(alignment: .bottom, spacing: 6) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(text)
-                    .font(.system(size: 15))
-                    .foregroundColor(.white)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .background(PokerTheme.iMessageIncoming)
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            Text(text)
+                .font(.system(size: 15))
+                .foregroundColor(.white)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(PokerTheme.iMessageIncoming)
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
 
             Text(timestamp)
                 .font(.system(size: 10))
@@ -312,7 +339,7 @@ public struct LiveSessionView: View {
         }
     }
 
-    private func iMessageOutgoingBubble(hand: Hand, timestamp: String) -> some View {
+    private func iMessageOutgoingBubble(text: String, timestamp: String) -> some View {
         HStack(alignment: .bottom, spacing: 6) {
             Spacer()
 
@@ -321,120 +348,198 @@ public struct LiveSessionView: View {
                 .foregroundColor(Color(white: 0.45))
                 .padding(.bottom, 2)
 
-            VStack(alignment: .trailing, spacing: 3) {
-                let outcomeStr = hand.outcome?.title ?? (hand.isSplit ? "Split pot" : "Hand")
-                let tagStr = hand.tag.isEmpty ? (hand.vpip ? "VPIP pot" : "Folded") : hand.tag
-                Text("\(tagStr) — \(outcomeStr)")
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundColor(.white)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .background(PokerTheme.iMessageBlue)
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            Text(text)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundColor(.white)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(PokerTheme.iMessageBlue)
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
     }
 
-    private var iMessageBottomBar: some View {
-        VStack(spacing: 6) {
-            // Quick Reply Suggestions (Looks like keyboard predictive bar)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    quickReplyButton("Won", outcome: .won)
-                    quickReplyButton("Lost", outcome: .lost)
-                    quickReplyButton("Whiffed", outcome: .whiffed)
-                    quickReplyButton("Won preflop", outcome: .wonPreflop)
+    // Interactive Question Bubble (where user clicks off options inside the chat!)
+    private func iMessageQuestionBubble(pending: PendingHandMessage) -> some View {
+        HStack(alignment: .bottom, spacing: 6) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Outcome for \(pending.tag)?")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundColor(.white)
 
-                    Button(action: {
-                        self.activeCheckInNumber = session.completedCheckInsCount + 1
-                        self.showingCheckInSheet = true
-                    }) {
-                        Text("+ Details")
-                            .font(.system(size: 13, weight: .bold))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(Color(white: 0.2))
-                            .foregroundColor(.white)
-                            .cornerRadius(14)
-                    }
-
-                    Button(action: {
-                        togglePauseResume()
-                    }) {
-                        Text(session.status == .active ? "Pause" : "Resume")
-                            .font(.system(size: 13, weight: .bold))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(session.status == .active ? Color(white: 0.2) : PokerTheme.winGold)
-                            .foregroundColor(session.status == .active ? .white : .black)
-                            .cornerRadius(14)
-                    }
-
-                    Button(action: {
-                        showingEndSessionSheet = true
-                    }) {
-                        Text("End")
-                            .font(.system(size: 13, weight: .bold))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(Color.red.opacity(0.8))
-                            .foregroundColor(.white)
-                            .cornerRadius(14)
-                    }
+                // Checkbox options
+                VStack(spacing: 6) {
+                    outcomeCheckboxRow(title: "Won", outcome: .won, pending: pending)
+                    outcomeCheckboxRow(title: "Lost", outcome: .lost, pending: pending)
+                    outcomeCheckboxRow(title: "Whiffed", outcome: .whiffed, pending: pending)
+                    outcomeCheckboxRow(title: "Won preflop", outcome: .wonPreflop, pending: pending)
                 }
-                .padding(.horizontal, 12)
-            }
-            .padding(.top, 4)
 
-            // Fake iMessage Textbox
-            HStack(spacing: 10) {
-                Image(systemName: "plus.circle.fill")
-                    .font(.system(size: 24))
-                    .foregroundColor(Color(white: 0.45))
+                // Mental state quick row if outcome is chosen
+                if pending.selectedOutcome != nil {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Mental state:")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(Color(white: 0.7))
 
-                HStack {
-                    TextField("iMessage", text: $chatDraftText)
-                        .font(.system(size: 15))
-                        .foregroundColor(.white)
-
-                    Button(action: {
-                        if !chatDraftText.isEmpty {
-                            quickLogHand(tag: chatDraftText, outcome: .won)
-                            chatDraftText = ""
+                        HStack(spacing: 6) {
+                            ForEach(["Sharp", "Calm", "Tilted", "Tired"], id: \.self) { state in
+                                Button(action: {
+                                    finalizeConversationalHand(mentalState: state)
+                                }) {
+                                    Text("[\(state)]")
+                                        .font(.system(size: 12, weight: .bold))
+                                        .foregroundColor(PokerTheme.iMessageBlue)
+                                }
+                            }
                         }
-                    }) {
-                        Image(systemName: "arrow.up.circle.fill")
-                            .font(.system(size: 26))
-                            .foregroundColor(chatDraftText.isEmpty ? Color(white: 0.3) : PokerTheme.iMessageBlue)
                     }
+                    .padding(.top, 4)
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(Color(white: 0.12))
-                .cornerRadius(20)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 20)
-                        .stroke(Color(white: 0.22), lineWidth: 1)
-                )
+            }
+            .padding(14)
+            .background(PokerTheme.iMessageIncoming)
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+
+            Spacer()
+        }
+    }
+
+    private func outcomeCheckboxRow(title: String, outcome: HandOutcome, pending: PendingHandMessage) -> some View {
+        let isSelected = (pending.selectedOutcome == outcome)
+        return Button(action: {
+            var updated = pending
+            updated.selectedOutcome = outcome
+            self.pendingHandMessage = updated
+            // Auto finalize if user wants fast 1-tap logging
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                if self.pendingHandMessage?.selectedMentalState == nil {
+                    self.finalizeConversationalHand(mentalState: "Steady")
+                }
+            }
+        }) {
+            HStack(spacing: 8) {
+                Text(isSelected ? "[✓]" : "[  ]")
+                    .font(.system(size: 14, weight: .heavy, design: .monospaced))
+                    .foregroundColor(isSelected ? PokerTheme.iMessageBlue : Color(white: 0.5))
+
+                Text(title)
+                    .font(.system(size: 14, weight: isSelected ? .bold : .regular))
+                    .foregroundColor(.white)
+
+                Spacer()
+            }
+            .padding(.vertical, 3)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func finalizeConversationalHand(mentalState: String) {
+        guard let pending = pendingHandMessage, let outcome = pending.selectedOutcome else { return }
+
+        let hand = Hand(
+            sessionId: session.id,
+            tag: pending.tag,
+            vpip: true,
+            pfr: outcome == .wonPreflop,
+            outcome: outcome,
+            createdAt: Date()
+        )
+        hand.session = session
+        modelContext.insert(hand)
+        session.hands.append(hand)
+
+        let checkIn = CheckIn(
+            sessionId: session.id,
+            number: session.completedCheckInsCount + 1,
+            scheduledAt: Date(),
+            answeredAt: Date(),
+            mentalState: mentalState
+        )
+        checkIn.session = session
+        modelContext.insert(checkIn)
+        session.checkIns.append(checkIn)
+
+        try? modelContext.save()
+        self.pendingHandMessage = nil
+    }
+
+    // Authentic iMessage text field without floating preset buttons
+    private var iMessageBottomBar: some View {
+        HStack(spacing: 10) {
+            Menu {
+                Button("Pause Break") { togglePauseResume() }
+                Button("End Session & Cash Out") { showingEndSessionSheet = true }
+                Button("View Full Stats") { showingEndSessionSheet = true }
+            } label: {
+                Image(systemName: "plus.circle.fill")
+                    .font(.system(size: 26))
+                    .foregroundColor(Color(white: 0.45))
+            }
+
+            HStack {
+                TextField("iMessage", text: $chatDraftText)
+                    .font(.system(size: 15))
+                    .foregroundColor(.white)
+                    .onSubmit {
+                        handleChatSubmit()
+                    }
+
+                Button(action: {
+                    handleChatSubmit()
+                }) {
+                    Image(systemName: "arrow.up.circle.fill")
+                        .font(.system(size: 26))
+                        .foregroundColor(chatDraftText.trimmingCharacters(in: .whitespaces).isEmpty ? Color(white: 0.28) : PokerTheme.iMessageBlue)
+                }
+                .disabled(chatDraftText.trimmingCharacters(in: .whitespaces).isEmpty)
             }
             .padding(.horizontal, 12)
-            .padding(.bottom, 8)
+            .padding(.vertical, 7)
+            .background(Color(white: 0.12))
+            .cornerRadius(20)
+            .overlay(
+                RoundedRectangle(cornerRadius: 20)
+                    .stroke(Color(white: 0.22), lineWidth: 1)
+            )
         }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
         .background(Color(white: 0.08))
     }
 
-    private func quickReplyButton(_ title: String, outcome: HandOutcome) -> some View {
-        Button(action: {
-            quickLogHand(tag: "Live Hand", outcome: outcome)
-        }) {
-            Text(title)
-                .font(.system(size: 13, weight: .semibold))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(Color(white: 0.18))
-                .foregroundColor(.white)
-                .cornerRadius(14)
+    private func handleChatSubmit() {
+        let text = chatDraftText.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else { return }
+        chatDraftText = ""
+
+        let lower = text.lowercased()
+        if lower == "pause" || lower == "break" {
+            togglePauseResume()
+            return
+        } else if lower == "resume" || lower == "play" {
+            if session.status == .paused { togglePauseResume() }
+            return
+        } else if lower == "end" || lower == "cashout" || lower == "done" {
+            showingEndSessionSheet = true
+            return
+        } else if lower == "none" || lower == "no hands" || lower == "folded" {
+            // Log empty check-in
+            let checkIn = CheckIn(
+                sessionId: session.id,
+                number: session.completedCheckInsCount + 1,
+                scheduledAt: Date(),
+                answeredAt: Date(),
+                mentalState: "Patient"
+            )
+            checkIn.session = session
+            modelContext.insert(checkIn)
+            session.checkIns.append(checkIn)
+            try? modelContext.save()
+            return
         }
+
+        // Start interactive conversational question for this hand
+        self.pendingHandMessage = PendingHandMessage(tag: text, selectedOutcome: nil, selectedMentalState: nil)
     }
 
     // MARK: - THEME 3: STEALTH APPLE NOTES VIEW
@@ -444,12 +549,10 @@ public struct LiveSessionView: View {
                 .ignoresSafeArea()
 
             VStack(spacing: 0) {
-                // Notes Top Bar
                 appleNotesHeaderBar
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
-                        // Document Title & Date
                         VStack(alignment: .leading, spacing: 4) {
                             Text("\(session.dateFormatted) Notes")
                                 .font(.system(size: 28, weight: .bold))
@@ -459,7 +562,6 @@ public struct LiveSessionView: View {
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundColor(Color(white: 0.55))
 
-                            // Summary bullet
                             Text("• \(session.elapsedFormatted) • \(session.handsCount) hands • \(session.wonCount)W / \(session.lostCount)L / \(session.whiffedCount)Whiff • Net: $\(Int(session.net))")
                                 .font(.system(size: 14, weight: .semibold))
                                 .foregroundColor(PokerTheme.notesYellow)
@@ -469,7 +571,6 @@ public struct LiveSessionView: View {
 
                         Divider().background(Color(white: 0.25))
 
-                        // Bulleted list of hands
                         VStack(alignment: .leading, spacing: 10) {
                             if session.hands.isEmpty {
                                 Text("• No notes logged yet. Tap '+ Hand' below.")
@@ -504,7 +605,6 @@ public struct LiveSessionView: View {
                     .padding(.top, 10)
                 }
 
-                // Notes Bottom Toolbar
                 appleNotesBottomBar
             }
         }
@@ -599,22 +699,6 @@ public struct LiveSessionView: View {
                 .foregroundColor(currentTheme == .pokerFelt ? PokerTheme.primaryGreen : (currentTheme == .iMessage ? PokerTheme.iMessageBlue : PokerTheme.notesYellow))
                 .padding(6)
         }
-    }
-
-    // Helper for quick logging
-    private func quickLogHand(tag: String, outcome: HandOutcome) {
-        let hand = Hand(
-            sessionId: session.id,
-            tag: tag,
-            vpip: true,
-            pfr: outcome == .wonPreflop,
-            outcome: outcome,
-            createdAt: Date()
-        )
-        hand.session = session
-        modelContext.insert(hand)
-        session.hands.append(hand)
-        try? modelContext.save()
     }
 
     private func formatTime(_ date: Date) -> String {
