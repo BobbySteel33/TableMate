@@ -1,0 +1,1158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Table Mate — Live Poker Session Tracker</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=Inter:wght@400;500;600;700;800;900&display=swap');
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #060907;
+      color: #FFFFFF;
+      user-select: none;
+    }
+    .serif-title {
+      font-family: 'Playfair Display', Georgia, serif;
+    }
+    /* Poker felt background texture */
+    .poker-felt-bg {
+      background: radial-gradient(circle at 50% 20%, #152c20 0%, #0d1912 60%, #080e0a 100%);
+    }
+    .card-surface {
+      background: rgba(18, 28, 22, 0.95);
+      border: 1px solid rgba(40, 68, 52, 0.6);
+      backdrop-filter: blur(12px);
+    }
+    .subcard-surface {
+      background: rgba(25, 38, 30, 0.8);
+    }
+    /* Custom scrollbars */
+    ::-webkit-scrollbar {
+      width: 4px;
+      height: 4px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(34, 197, 94, 0.3);
+      border-radius: 4px;
+    }
+    /* Chip style */
+    .poker-chip {
+      background: #16a34a;
+      border: 2px dashed rgba(255, 255, 255, 0.85);
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.5);
+    }
+  </style>
+</head>
+<body class="p-2 sm:p-6 flex flex-col items-center justify-center min-h-screen poker-felt-bg">
+
+  <!-- Top Controller Bar -->
+  <div class="w-full max-w-sm mb-3 flex items-center justify-between text-xs text-gray-400 px-2">
+    <div class="flex items-center gap-2">
+      <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+      <span class="font-medium text-emerald-400">Table Mate iPhone Simulator</span>
+    </div>
+    <div class="flex items-center gap-2">
+      <button onclick="resetToSampleData()" class="hover:text-emerald-300 underline cursor-pointer">Reset Data</button>
+      <span>•</span>
+      <button onclick="switchScreen('home')" class="hover:text-emerald-300 underline cursor-pointer">Home</button>
+    </div>
+  </div>
+
+  <!-- Simulated iPhone Device Frame -->
+  <div class="relative w-full max-w-[390px] h-[844px] bg-[#0c130f] rounded-[48px] border-[6px] border-[#223529] shadow-2xl overflow-hidden flex flex-col text-white">
+
+    <!-- iPhone Dynamic Island / Status Bar -->
+    <div class="h-10 pt-2 px-7 flex items-center justify-between text-xs font-semibold text-gray-300 z-30 select-none">
+      <span id="statusBarTime">9:41</span>
+      <!-- Dynamic Island pill -->
+      <div class="w-24 h-5 bg-black rounded-full mx-auto flex items-center justify-center">
+        <div class="w-2 h-2 rounded-full bg-emerald-500 opacity-60"></div>
+      </div>
+      <div class="flex items-center gap-1.5 text-[11px]">
+        <span>5G</span>
+        <svg class="w-4 h-3 inline-block fill-current" viewBox="0 0 24 16"><path d="M0 16h3V8H0v8zm5 0h3V5H5v11zm5 0h3V2h-3v14zm5 0h3V0h-3v16z"/></svg>
+        <span class="text-[10px]">78%</span>
+      </div>
+    </div>
+
+    <!-- Notification Toast Simulation (arrives every 20 min or test button) -->
+    <div id="simulatedNotification" class="hidden absolute top-12 left-3 right-3 z-50 bg-[#16271e] border border-emerald-500/50 rounded-2xl p-3 shadow-2xl transition-all duration-300 transform translate-y-0 cursor-pointer" onclick="handleNotificationTap()">
+      <div class="flex items-start gap-3">
+        <div class="w-8 h-8 rounded-full poker-chip flex items-center justify-center text-amber-400 font-bold text-xs shrink-0">TM</div>
+        <div class="flex-1 min-w-0">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-emerald-400 uppercase tracking-wide">Table Mate Check-in</span>
+            <span class="text-[10px] text-gray-400">now</span>
+          </div>
+          <p class="text-xs font-semibold text-white mt-0.5">Time to log hands!</p>
+          <p class="text-[11px] text-gray-300">Tap to record VPIP, PFR, and mental state in &lt;10s.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- MAIN SCREENS CONTAINER -->
+    <div class="flex-1 overflow-y-auto px-4 pb-6 pt-1" id="screenContainer">
+
+      <!-- ================= 1. HOME SCREEN ================= -->
+      <div id="screen-home" class="space-y-4">
+        <!-- Header -->
+        <div class="flex items-center justify-between pt-2">
+          <div class="flex items-center gap-3">
+            <div class="w-9 h-9 rounded-full poker-chip flex items-center justify-center text-amber-300 font-serif font-black text-xs">TM</div>
+            <div>
+              <h1 class="text-2xl font-bold serif-title leading-tight">Table Mate</h1>
+              <p class="text-xs text-gray-400 font-medium">Live Poker Session Tracker</p>
+            </div>
+          </div>
+          <button onclick="switchScreen('setup')" class="p-2 text-emerald-400 hover:text-emerald-300">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+          </button>
+        </div>
+
+        <!-- Active Session Resume Banner (if active) -->
+        <div id="homeActiveBanner" class="card-surface rounded-2xl p-3.5 flex items-center justify-between cursor-pointer hover:border-emerald-500/60 transition" onclick="switchScreen('live')">
+          <div class="flex items-center gap-3">
+            <div id="homeLivePulse" class="w-3 h-3 rounded-full bg-emerald-500 animate-pulse border-2 border-white/60"></div>
+            <div>
+              <span id="homeLiveBadgeText" class="text-[10px] font-black text-emerald-400 uppercase tracking-wider">LIVE SESSION IN PROGRESS</span>
+              <p id="homeLiveTitle" class="text-sm font-bold text-white">PBKC • $1/$2 NLH • 3h 20m</p>
+            </div>
+          </div>
+          <svg class="w-6 h-6 text-emerald-400" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-8.707l-3-3a1 1 0 00-1.414 1.414L10.586 9H7a1 1 0 100 2h3.586l-1.293 1.293a1 1 0 101.414 1.414l3-3a1 1 0 000-1.414z" clip-rule="evenodd"/></svg>
+        </div>
+
+        <!-- Running Totals Card (across all sessions) -->
+        <div class="card-surface rounded-2xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-sm font-bold text-white">Running Totals</span>
+            <span id="homeRunningSessionsHands" class="text-xs text-gray-400">11 Sessions • 142 Hands</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <div class="subcard-surface rounded-xl p-3">
+              <span class="text-[10px] font-black text-gray-400 tracking-wider">TOTAL IN</span>
+              <p id="homeTotalIn" class="text-xl font-bold text-white mt-0.5">$3,400</p>
+            </div>
+            <div class="subcard-surface rounded-xl p-3">
+              <span class="text-[10px] font-black text-gray-400 tracking-wider">TOTAL OUT</span>
+              <p id="homeTotalOut" class="text-xl font-bold text-white mt-0.5">$4,632</p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <div class="subcard-surface rounded-xl p-3">
+              <span class="text-[10px] font-black text-gray-400 tracking-wider">NET PROFIT</span>
+              <div class="flex items-center gap-1 mt-0.5">
+                <span id="homeNetProfit" class="text-xl font-black text-emerald-400">+$1,232</span>
+                <span class="text-emerald-400 text-sm font-bold">↑</span>
+              </div>
+            </div>
+            <div class="subcard-surface rounded-xl p-3">
+              <span class="text-[10px] font-black text-gray-400 tracking-wider">OVERALL VPIP / PFR</span>
+              <p id="homeOverallVpipPfr" class="text-base font-bold text-amber-400 mt-1">17.6% / 11.3%</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Big Start Session Button -->
+        <button onclick="switchScreen('setup')" class="w-full h-14 bg-emerald-500 hover:bg-emerald-400 text-black font-black text-sm tracking-wider uppercase rounded-2xl shadow-lg shadow-emerald-500/25 flex items-center justify-center gap-2 transition active:scale-[0.98]">
+          <svg class="w-5 h-5 fill-current" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-11a1 1 0 10-2 0v2H7a1 1 0 100 2h2v2a1 1 0 102 0v-2h2a1 1 0 100-2h-2V7z" clip-rule="evenodd"/></svg>
+          START NEW SESSION
+        </button>
+
+        <!-- Past Sessions List -->
+        <div class="space-y-2 pt-2">
+          <div class="flex items-center justify-between px-1">
+            <h2 class="text-base font-bold text-white">Past Sessions</h2>
+            <span class="text-xs text-gray-400">Recent history</span>
+          </div>
+
+          <div id="homeSessionsList" class="space-y-2.5">
+            <!-- Dynamically populated -->
+          </div>
+        </div>
+      </div>
+
+
+      <!-- ================= 2. SETUP SCREEN (Mockup 1) ================= -->
+      <div id="screen-setup" class="hidden space-y-4">
+        <!-- Header -->
+        <div class="flex items-center justify-between pt-1">
+          <button onclick="switchScreen('home')" class="text-gray-400 hover:text-white text-sm font-medium">Cancel</button>
+          <div class="text-center">
+            <div class="flex items-center justify-center gap-2">
+              <div class="w-6 h-6 rounded-full poker-chip flex items-center justify-center text-amber-300 font-serif font-black text-[10px]">TM</div>
+              <h1 class="text-2xl font-bold serif-title">Table Mate</h1>
+            </div>
+            <p class="text-xs text-gray-400 font-medium">Session Setup</p>
+          </div>
+          <div class="w-10"></div>
+        </div>
+
+        <!-- Form Card (Matching Mockup 1) -->
+        <div class="card-surface rounded-2xl divide-y divide-emerald-950/80">
+          <!-- Venue -->
+          <div class="p-3.5 flex items-start gap-3">
+            <svg class="w-5 h-5 text-emerald-400 shrink-0 mt-1" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clip-rule="evenodd"/></svg>
+            <div class="flex-1">
+              <label class="text-[11px] font-medium text-gray-400 block">Venue</label>
+              <input type="text" id="setupVenue" value="PBKC" class="w-full bg-transparent text-xl font-bold text-white focus:outline-none focus:text-emerald-300">
+              <div class="flex gap-1.5 mt-2 overflow-x-auto pb-1 text-[11px]">
+                <button onclick="setSetupVenue('PBKC')" class="px-2 py-0.5 rounded-md bg-emerald-900/50 text-emerald-300 border border-emerald-700/50">PBKC</button>
+                <button onclick="setSetupVenue('Seminole HR')" class="px-2 py-0.5 rounded-md bg-emerald-950/60 text-gray-300">Seminole HR</button>
+                <button onclick="setSetupVenue('Isle Casino')" class="px-2 py-0.5 rounded-md bg-emerald-950/60 text-gray-300">Isle Casino</button>
+                <button onclick="setSetupVenue('Bellagio')" class="px-2 py-0.5 rounded-md bg-emerald-950/60 text-gray-300">Bellagio</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Game -->
+          <div class="p-3.5 flex items-start gap-3">
+            <span class="text-emerald-400 text-lg mt-0.5">🂠</span>
+            <div class="flex-1">
+              <label class="text-[11px] font-medium text-gray-400 block">Game</label>
+              <input type="text" id="setupGame" value="$1/$2 NLH" class="w-full bg-transparent text-xl font-bold text-white focus:outline-none focus:text-emerald-300">
+              <div class="flex gap-1.5 mt-2 overflow-x-auto pb-1 text-[11px]">
+                <button onclick="setSetupGame('$1/$2 NLH')" class="px-2 py-0.5 rounded-md bg-emerald-900/50 text-emerald-300 border border-emerald-700/50">$1/$2 NLH</button>
+                <button onclick="setSetupGame('$1/$3 NLH')" class="px-2 py-0.5 rounded-md bg-emerald-950/60 text-gray-300">$1/$3 NLH</button>
+                <button onclick="setSetupGame('$2/$5 NLH')" class="px-2 py-0.5 rounded-md bg-emerald-950/60 text-gray-300">$2/$5 NLH</button>
+                <button onclick="setSetupGame('$1/$2 PLO')" class="px-2 py-0.5 rounded-md bg-emerald-950/60 text-gray-300">$1/$2 PLO</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Buy-in -->
+          <div class="p-3.5 flex items-start gap-3">
+            <div class="w-5 h-5 rounded-full poker-chip flex items-center justify-center text-[10px] text-amber-300 font-bold mt-1">$</div>
+            <div class="flex-1">
+              <label class="text-[11px] font-medium text-gray-400 block">Buy-in</label>
+              <div class="flex items-center text-xl font-bold">
+                <span class="text-emerald-400 mr-1">$</span>
+                <input type="number" id="setupBuyIn" value="200" class="w-full bg-transparent font-bold text-white focus:outline-none focus:text-emerald-300">
+              </div>
+              <div class="flex gap-1.5 mt-2 text-[11px]">
+                <button onclick="setSetupBuyIn(100)" class="px-2 py-0.5 rounded-md bg-emerald-950/60 text-gray-300">$100</button>
+                <button onclick="setSetupBuyIn(200)" class="px-2 py-0.5 rounded-md bg-emerald-900/50 text-emerald-300 border border-emerald-700/50">$200</button>
+                <button onclick="setSetupBuyIn(300)" class="px-2 py-0.5 rounded-md bg-emerald-950/60 text-gray-300">$300</button>
+                <button onclick="setSetupBuyIn(500)" class="px-2 py-0.5 rounded-md bg-emerald-950/60 text-gray-300">$500</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Check-in interval (Dropdown) -->
+          <div class="p-3.5 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+              <svg class="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              <div>
+                <label class="text-[11px] font-medium text-gray-400 block">Check-in interval</label>
+                <span id="setupIntervalDisplay" class="text-lg font-bold text-white">20 minutes</span>
+              </div>
+            </div>
+            <select id="setupIntervalSelect" onchange="setSetupInterval(this.value)" class="bg-[#101b14] border border-emerald-900 text-emerald-300 font-bold text-xs rounded-lg px-3 py-1.5 focus:outline-none">
+              <option value="10">10 minutes</option>
+              <option value="15">15 minutes</option>
+              <option value="20" selected>20 minutes (default)</option>
+              <option value="25">25 minutes</option>
+              <option value="30">30 minutes</option>
+              <option value="45">45 minutes</option>
+              <option value="60">60 minutes (1 hr)</option>
+            </select>
+          </div>
+
+          <!-- Planned length -->
+          <div class="p-3.5 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+              <svg class="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              <div>
+                <label class="text-[11px] font-medium text-gray-400 block">Planned length</label>
+                <span id="setupLengthDisplay" class="text-lg font-bold text-white">6 hours</span>
+              </div>
+            </div>
+            <select id="setupLengthSelect" onchange="updateSetupLength(this.value)" class="bg-[#101b14] border border-emerald-900 text-emerald-300 font-bold text-xs rounded-lg px-3 py-1.5 focus:outline-none">
+              <option value="3">3 hours</option>
+              <option value="4">4 hours</option>
+              <option value="5">5 hours</option>
+              <option value="6" selected>6 hours</option>
+              <option value="8">8 hours</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Info Box (Mockup 1) -->
+        <div class="bg-[#101c15] border border-emerald-800/80 rounded-xl p-3.5 flex items-start gap-2.5">
+          <svg class="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+          <div class="text-xs">
+            <p id="setupCheckinsCountMsg" class="font-bold text-emerald-300">18 check-ins will be scheduled</p>
+            <p class="text-gray-400 text-[11px] mt-0.5">Check-ins will arrive every 20 min during this live session • ~ every 20 min</p>
+          </div>
+        </div>
+
+        <!-- Start Button -->
+        <button onclick="handleStartSession()" class="w-full h-14 bg-emerald-500 hover:bg-emerald-400 text-black font-black text-sm tracking-wider uppercase rounded-2xl shadow-lg shadow-emerald-500/30 flex items-center justify-center transition active:scale-[0.98]">
+          START SESSION
+        </button>
+      </div>
+
+
+      <!-- ================= 3. LIVE SESSION SCREEN (Mockup 3) ================= -->
+      <div id="screen-live" class="hidden space-y-3.5">
+        <!-- Top bar -->
+        <div class="flex items-center justify-between pt-1">
+          <div class="flex items-center gap-2">
+            <div class="w-6 h-6 rounded-full poker-chip flex items-center justify-center text-amber-300 font-serif font-black text-[10px]">TM</div>
+            <span class="font-serif font-bold text-lg text-white">Table Mate</span>
+            <span id="liveStatusBadge" class="ml-1 px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-400 border border-emerald-800 text-[10px] font-black flex items-center gap-1">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+              LIVE
+            </span>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="triggerNotificationNow()" title="Simulate a 20-min notification firing" class="px-2 py-1 rounded-lg bg-emerald-900/60 hover:bg-emerald-800 text-emerald-300 border border-emerald-700/50 text-[10px] font-bold">
+              🔔 Bell Test
+            </button>
+            <button onclick="switchScreen('home')" class="text-gray-400 hover:text-white">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Venue / Header Card (Mockup 3) -->
+        <div class="card-surface rounded-2xl p-4 space-y-3">
+          <div>
+            <h1 id="liveVenueGameTitle" class="text-2xl font-black text-white">PBKC $1/$2</h1>
+            <p id="liveSessionDateStatus" class="text-xs font-semibold text-emerald-400 mt-0.5">Fri, Nov 28 • Live Session</p>
+          </div>
+
+          <div class="flex items-center gap-6 pt-1 border-t border-emerald-950">
+            <!-- Elapsed -->
+            <div class="flex items-center gap-2">
+              <svg class="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              <div>
+                <span class="text-[10px] font-medium text-gray-400 block">Elapsed</span>
+                <span id="liveElapsedDisplay" class="text-base font-bold text-white">3h 20m</span>
+              </div>
+            </div>
+
+            <!-- Next check-in -->
+            <div class="flex items-center gap-2">
+              <svg class="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              <div>
+                <span class="text-[10px] font-medium text-gray-400 block">Next check-in</span>
+                <span id="liveNextCheckinDisplay" class="text-base font-bold text-emerald-400">in 8m</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Financial Card (Mockup 3) -->
+        <div class="card-surface rounded-2xl p-3.5 space-y-1">
+          <div class="flex items-center justify-between">
+            <span id="liveInOutText" class="text-sm font-bold text-white">$200 In • $200 Out</span>
+            <span id="liveBreakEvenBadge" class="px-2.5 py-0.5 rounded-lg bg-emerald-900/40 text-emerald-400 border border-emerald-700/40 text-xs font-bold flex items-center gap-1">
+              <span>⚖️</span>
+              <span>Break Even • $0</span>
+            </span>
+          </div>
+          <p id="liveNetSubtitle" class="text-[11px] text-gray-400">Net: Even</p>
+        </div>
+
+        <!-- PERFORMANCE Section (Mockup 3: Large VPIP and PFR) -->
+        <div class="space-y-1.5">
+          <span class="text-[10px] font-black tracking-widest text-gray-400 uppercase px-1">PERFORMANCE</span>
+          <div class="grid grid-cols-2 gap-3">
+            <div class="card-surface rounded-2xl p-3.5 text-center">
+              <span class="text-xs font-bold text-gray-400 block">VPIP</span>
+              <p id="liveVpipCount" class="text-4xl font-black text-white my-0.5">13</p>
+              <span id="liveVpipPct" class="text-xs font-bold text-emerald-400">13.0% VPIP</span>
+            </div>
+            <div class="card-surface rounded-2xl p-3.5 text-center">
+              <span class="text-xs font-bold text-gray-400 block">PFR</span>
+              <p id="livePfrCount" class="text-4xl font-black text-white my-0.5">8</p>
+              <span id="livePfrPct" class="text-xs font-bold text-emerald-400">8.0% PFR</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- HANDS LOGGED Section (Mockup 3: Won/Lost/Whiffed badges) -->
+        <div class="card-surface rounded-2xl p-3.5 text-center space-y-2">
+          <span class="text-[10px] font-black tracking-widest text-gray-400 uppercase block">HANDS LOGGED</span>
+          <div class="flex items-center justify-center gap-2 text-xs font-bold">
+            <span id="liveWonBadge" class="px-3 py-1.5 rounded-full bg-emerald-500 text-black flex items-center gap-1">✓ 8 Won</span>
+            <span id="liveLostBadge" class="px-3 py-1.5 rounded-full bg-red-600/90 text-white flex items-center gap-1">✕ 1 Lost</span>
+            <span id="liveWhiffedBadge" class="px-3 py-1.5 rounded-full bg-gray-600/90 text-white flex items-center gap-1">— 4 Whiffed</span>
+          </div>
+          <p id="liveHandsDealtEstimate" class="text-[11px] text-gray-400">13 hands • ≈100 hands dealt</p>
+        </div>
+
+        <!-- RECENT HANDS Section (Mockup 3) -->
+        <div class="card-surface rounded-2xl p-3.5 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-black tracking-widest text-gray-400 uppercase">RECENT HANDS</span>
+            <button onclick="openCheckInSheet()" class="text-emerald-400 hover:text-emerald-300 text-xs font-bold flex items-center gap-1">
+              <span>+ Log Hand</span>
+            </button>
+          </div>
+          <div id="liveRecentHandsList" class="space-y-2 text-xs">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+
+        <!-- Bottom Actions (Mockup 3: Pause/Resume + End Session) -->
+        <div class="grid grid-cols-2 gap-3 pt-1">
+          <button id="liveBtnPause" onclick="togglePauseResume()" class="h-13 bg-[#1e2e25] hover:bg-[#283e32] border border-emerald-900/60 rounded-xl font-black text-sm text-white flex items-center justify-center gap-2 transition">
+            <span id="livePauseIcon">⏸</span>
+            <span id="livePauseText">Pause</span>
+          </button>
+          <button onclick="handleEndSession()" class="h-13 bg-emerald-900/90 hover:bg-emerald-800 border border-emerald-500/40 rounded-xl font-black text-sm text-white flex items-center justify-center gap-2 transition">
+            <span>⏹</span>
+            <span>End Session</span>
+          </button>
+        </div>
+
+        <p class="text-[11px] text-center text-gray-500 pt-1">Check-ins every 20 min • Buy-in $200</p>
+      </div>
+
+
+      <!-- ================= 4. CHECK-IN SHEET (Mockup 2) ================= -->
+      <div id="screen-checkin" class="hidden space-y-3.5">
+        <!-- Header -->
+        <div class="flex items-center justify-between pt-1">
+          <button onclick="switchScreen('live')" class="text-gray-400 hover:text-white">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+          </button>
+          <div class="flex items-center gap-2">
+            <div class="w-6 h-6 rounded-full poker-chip flex items-center justify-center text-amber-300 font-serif font-black text-[10px]">TM</div>
+            <span class="font-serif font-bold text-lg">Table Mate</span>
+          </div>
+          <div class="text-emerald-400 text-base">🔔</div>
+        </div>
+
+        <!-- Check-in Title & Subtitle (Mockup 2) -->
+        <div class="text-center space-y-1">
+          <h1 id="checkInNumberTitle" class="text-3xl font-black text-white">Check-in 12</h1>
+          <p id="checkInSubDetails" class="text-xs text-gray-400 font-medium">8:42 PM • 3h 20m in • $1/$2 Session</p>
+          <span class="inline-block px-3 py-0.5 rounded-full bg-emerald-950 text-emerald-400 border border-emerald-800 text-[11px] font-semibold">
+            • Live check-in • every 20 min
+          </span>
+        </div>
+
+        <!-- Hands Question & Toggles -->
+        <div class="card-surface rounded-2xl p-3.5 space-y-3">
+          <div>
+            <h2 class="text-sm font-bold text-white">Hands since the last check-in</h2>
+            <p class="text-[11px] text-gray-400">What happened? Select the outcome for each hand you played.</p>
+          </div>
+
+          <!-- Fast 10-second Toggles: VPIP & PFR -->
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <div class="subcard-surface rounded-xl p-2.5 space-y-1.5">
+              <span class="text-[10px] font-bold text-gray-400 block">Did you VPIP?</span>
+              <div class="grid grid-cols-2 gap-1">
+                <button id="btnVpipYes" onclick="setVpip(true)" class="py-1.5 rounded-lg bg-emerald-500 text-black font-bold text-center">Yes</button>
+                <button id="btnVpipNo" onclick="setVpip(false)" class="py-1.5 rounded-lg bg-gray-700/60 text-gray-300 font-semibold text-center">No</button>
+              </div>
+            </div>
+            <div class="subcard-surface rounded-xl p-2.5 space-y-1.5">
+              <span class="text-[10px] font-bold text-gray-400 block">Raise preflop (PFR)?</span>
+              <div class="grid grid-cols-2 gap-1">
+                <button id="btnPfrYes" onclick="setPfr(true)" class="py-1.5 rounded-lg bg-gray-700/60 text-gray-300 font-semibold text-center">Yes</button>
+                <button id="btnPfrNo" onclick="setPfr(false)" class="py-1.5 rounded-lg bg-emerald-500 text-black font-bold text-center">No</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Outcome 2x2 Grid (Mockup 2: Big Tap Targets for Table Play) -->
+        <div class="grid grid-cols-2 gap-3">
+          <!-- Won -->
+          <button id="btnOutcomeWon" onclick="selectOutcome('won')" class="h-20 rounded-2xl p-3 flex items-center gap-3 bg-emerald-800/80 border-2 border-emerald-400 transition active:scale-95 text-left">
+            <div class="w-8 h-8 rounded-full poker-chip flex items-center justify-center text-amber-300 font-black text-xs shrink-0">↑</div>
+            <span class="text-xl font-black text-white">Won</span>
+          </button>
+
+          <!-- Lost -->
+          <button id="btnOutcomeLost" onclick="selectOutcome('lost')" class="h-20 rounded-2xl p-3 flex items-center gap-3 bg-red-950/40 border border-emerald-900/60 transition active:scale-95 text-left">
+            <div class="w-8 h-8 rounded-full bg-red-600 flex items-center justify-center text-white font-black text-xs shrink-0">↓</div>
+            <span class="text-xl font-black text-white">Lost</span>
+          </button>
+
+          <!-- Whiffed -->
+          <button id="btnOutcomeWhiffed" onclick="selectOutcome('whiffed')" class="h-20 rounded-2xl p-3 flex items-center gap-3 bg-[#18231c] border border-emerald-900/60 transition active:scale-95 text-left">
+            <div class="w-8 h-8 rounded-full bg-gray-700 flex items-center justify-center text-gray-300 font-black text-xs shrink-0">✕</div>
+            <span class="text-xl font-black text-white">Whiffed</span>
+          </button>
+
+          <!-- Won preflop -->
+          <button id="btnOutcomeWonPreflop" onclick="selectOutcome('wonPreflop')" class="h-20 rounded-2xl p-3 flex items-center gap-2.5 bg-[#122b25] border border-emerald-900/60 transition active:scale-95 text-left">
+            <span class="text-xl shrink-0">🂠</span>
+            <span class="text-sm font-black text-white leading-tight">Won preflop</span>
+          </button>
+        </div>
+
+        <!-- Hand Tag Section (Mockup 2: Quick text & pills) -->
+        <div class="card-surface rounded-2xl p-3.5 space-y-2">
+          <label class="text-xs font-bold text-white block">Hand tag</label>
+          <div class="flex items-center gap-2 bg-[#0e1812] border border-emerald-900 rounded-xl px-3 py-2.5">
+            <input type="text" id="checkInHandTag" value="KK 3-bet SB" class="w-full bg-transparent text-sm font-semibold text-white focus:outline-none focus:text-emerald-300">
+            <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+          </div>
+
+          <!-- Quick tag suggestions -->
+          <div class="flex gap-1.5 overflow-x-auto pb-1 text-[11px]">
+            <button onclick="setHandTag('KK 3-bet SB')" class="px-2 py-1 rounded-lg bg-emerald-900/40 text-emerald-300 border border-emerald-700/40 whitespace-nowrap">KK 3-bet SB</button>
+            <button onclick="setHandTag('87s CO pot')" class="px-2 py-1 rounded-lg bg-emerald-950/60 text-gray-300 whitespace-nowrap">87s CO</button>
+            <button onclick="setHandTag('54o bluff')" class="px-2 py-1 rounded-lg bg-emerald-950/60 text-gray-300 whitespace-nowrap">54o bluff</button>
+            <button onclick="setHandTag('AA limp-raise')" class="px-2 py-1 rounded-lg bg-emerald-950/60 text-gray-300 whitespace-nowrap">AA limp-raise</button>
+            <button onclick="setHandTag('Split pot')" class="px-2 py-1 rounded-lg bg-amber-900/40 text-amber-300 whitespace-nowrap">Split pot</button>
+          </div>
+        </div>
+
+        <!-- Mental State (Mockup 2: Tap One) -->
+        <div class="space-y-1.5">
+          <div class="px-1">
+            <span class="text-xs font-bold text-white block">Mental state</span>
+            <span class="text-[11px] text-gray-400">How are you feeling right now? Tap to select.</span>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2 text-xs">
+            <button onclick="selectMentalState('Feeling Good')" class="mental-pill py-2.5 px-1 rounded-xl bg-emerald-500 text-black font-bold text-center border border-emerald-400 truncate">Feeling Good</button>
+            <button onclick="selectMentalState('Focused / Sharp')" class="mental-pill py-2.5 px-1 rounded-xl bg-[#1a2b21] text-gray-300 font-semibold text-center border border-emerald-900/60 truncate">Focused / Sharp</button>
+            <button onclick="selectMentalState('Patient / Calm')" class="mental-pill py-2.5 px-1 rounded-xl bg-[#1a2b21] text-gray-300 font-semibold text-center border border-emerald-900/60 truncate">Patient / Calm</button>
+            <button onclick="selectMentalState('Bored / Restless')" class="mental-pill py-2.5 px-1 rounded-xl bg-[#1a2b21] text-gray-300 font-semibold text-center border border-emerald-900/60 truncate">Bored / Restless</button>
+            <button onclick="selectMentalState('Tilted / Frustrated')" class="mental-pill py-2.5 px-1 rounded-xl bg-[#1a2b21] text-gray-300 font-semibold text-center border border-emerald-900/60 truncate">Tilted / Frustrated</button>
+            <button onclick="selectMentalState('Fatigued / Tired')" class="mental-pill py-2.5 px-1 rounded-xl bg-[#1a2b21] text-gray-300 font-semibold text-center border border-emerald-900/60 truncate">Fatigued / Tired</button>
+          </div>
+        </div>
+
+        <!-- Save Button (Mockup 2) -->
+        <button onclick="handleSaveCheckIn()" class="w-full h-14 bg-emerald-500 hover:bg-emerald-400 text-black font-black text-sm tracking-wider uppercase rounded-2xl shadow-lg shadow-emerald-500/25 flex items-center justify-center gap-2 transition active:scale-[0.98]">
+          <svg class="w-5 h-5 fill-current" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/></svg>
+          SAVE CHECK-IN
+        </button>
+
+        <p class="text-[11px] text-center text-gray-500">Next check-in in 20m • Session time 3:20:12</p>
+      </div>
+
+
+      <!-- ================= 5. SESSION SUMMARY SCREEN (Mockup 4) ================= -->
+      <div id="screen-summary" class="hidden space-y-3.5">
+        <!-- Top bar -->
+        <div class="flex items-center justify-between pt-1">
+          <div class="flex items-center gap-2">
+            <div class="w-6 h-6 rounded-full poker-chip flex items-center justify-center text-amber-300 font-serif font-black text-[10px]">TM</div>
+            <span class="font-serif font-bold text-lg">Table Mate</span>
+          </div>
+          <button onclick="shareSummaryText()" class="text-gray-400 hover:text-white">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"/></svg>
+          </button>
+        </div>
+
+        <!-- Title Section (Mockup 4) -->
+        <div class="text-center space-y-1">
+          <h1 class="text-2xl font-black text-white">Session Complete</h1>
+          <p id="summaryVenueDate" class="text-xs text-gray-400 font-medium">PBKC $1/$2 • Nov 28, 2026</p>
+          <div class="pt-0.5">
+            <span id="summaryNetBadge" class="inline-block px-3 py-1 rounded-full bg-emerald-950 text-emerald-400 border border-emerald-700 text-xs font-black">
+              BREAK EVEN • Net $0
+            </span>
+          </div>
+        </div>
+
+        <!-- Cash-out entry field -->
+        <div class="card-surface rounded-2xl p-3 flex items-center justify-between">
+          <div class="flex-1">
+            <span class="text-[10px] font-bold text-gray-400 block uppercase">Final Cash-Out</span>
+            <div class="flex items-center text-xl font-black">
+              <span class="text-emerald-400 mr-1">$</span>
+              <input type="number" id="summaryCashOutInput" value="200" oninput="recalcSummaryNet(this.value)" class="w-24 bg-transparent text-white font-black focus:outline-none focus:text-emerald-300">
+            </div>
+          </div>
+          <button onclick="recalcSummaryNet(document.getElementById('summaryCashOutInput').value)" class="px-3 py-1.5 rounded-lg bg-emerald-900/60 hover:bg-emerald-800 text-emerald-300 border border-emerald-700/50 text-xs font-bold">
+            Update
+          </button>
+        </div>
+
+        <!-- This Session Card (Mockup 4) -->
+        <div class="card-surface rounded-2xl p-4 space-y-3">
+          <span class="text-sm font-bold text-white block">This Session</span>
+          <div class="grid grid-cols-2 gap-3">
+            <div class="subcard-surface rounded-xl p-3">
+              <span id="summaryInLabel" class="text-[10px] font-black text-gray-400 tracking-wider">$200 IN</span>
+              <p id="summaryInValue" class="text-2xl font-black text-emerald-400 mt-0.5">$200</p>
+            </div>
+            <div class="subcard-surface rounded-xl p-3">
+              <span id="summaryOutLabel" class="text-[10px] font-black text-gray-400 tracking-wider">$200 OUT</span>
+              <p id="summaryOutValue" class="text-2xl font-black text-white mt-0.5">$200</p>
+            </div>
+          </div>
+          <div class="flex items-center justify-between text-xs pt-1">
+            <span class="text-gray-400">Net</span>
+            <span id="summaryNetText" class="font-bold text-emerald-400">Net $0</span>
+          </div>
+        </div>
+
+        <!-- HANDS PLAYED Card (Mockup 4) -->
+        <div class="card-surface rounded-2xl p-4 space-y-3">
+          <span id="summaryHandsPlayedHeader" class="text-xs font-black tracking-wider text-gray-300 uppercase block">HANDS PLAYED: 13</span>
+          <div class="flex items-center gap-2 text-xs font-bold">
+            <span id="summaryWonPill" class="px-3 py-1 rounded-full bg-emerald-500 text-black flex items-center gap-1">✓ 8 Won</span>
+            <span id="summaryLostPill" class="px-3 py-1 rounded-full bg-red-600/90 text-white flex items-center gap-1">✕ 1 Lost</span>
+            <span id="summaryWhiffedPill" class="px-3 py-1 rounded-full bg-gray-600/90 text-white flex items-center gap-1">— 4 Whiffed</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3 pt-1 border-t border-emerald-950 text-center">
+            <div>
+              <span class="text-[10px] font-bold text-gray-400 block uppercase">VPIP</span>
+              <p id="summaryVpipVal" class="text-xl font-black text-white">13.0%</p>
+            </div>
+            <div>
+              <span class="text-[10px] font-bold text-gray-400 block uppercase">PFR</span>
+              <p id="summaryPfrVal" class="text-xl font-black text-white">8.0%</p>
+            </div>
+          </div>
+
+          <p id="summaryFooterCadence" class="text-[11px] text-center text-gray-400 pt-1">🕒 3h 20m played • 13 check-ins • ~20min/check-in</p>
+        </div>
+
+        <!-- Mental State Timeline -->
+        <div class="card-surface rounded-2xl p-3.5 space-y-2">
+          <span class="text-[10px] font-bold tracking-wider text-gray-400 uppercase block">Mental State Progression</span>
+          <div id="summaryMentalTimeline" class="flex gap-2 overflow-x-auto pb-1 text-[11px]">
+            <!-- Dynamically populated -->
+          </div>
+        </div>
+
+        <!-- Running Totals Card (Mockup 4) -->
+        <div class="card-surface rounded-2xl p-4 space-y-3">
+          <span id="summaryRunningHeader" class="text-xs font-bold text-white block">Running Totals • 11 Sessions</span>
+          <div class="grid grid-cols-2 gap-3">
+            <div class="subcard-surface rounded-xl p-3">
+              <span class="text-[10px] font-black text-gray-400">$3,400 IN</span>
+              <p class="text-xl font-black text-white mt-0.5">$3,400</p>
+            </div>
+            <div class="subcard-surface rounded-xl p-3">
+              <span class="text-[10px] font-black text-gray-400">$4,632 OUT</span>
+              <p class="text-xl font-black text-white mt-0.5">$4,632</p>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div class="subcard-surface rounded-xl p-3">
+              <span class="text-[10px] font-black text-gray-400">NET PROFIT</span>
+              <p class="text-lg font-black text-emerald-400 mt-0.5">+$1,232 ↑</p>
+            </div>
+            <div class="subcard-surface rounded-xl p-3">
+              <span class="text-[10px] font-black text-gray-400">HANDS</span>
+              <p class="text-lg font-bold text-white mt-0.5">142 hands</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Buttons (Mockup 4) -->
+        <div class="space-y-2 pt-1">
+          <button onclick="switchScreen('setup')" class="w-full h-14 bg-emerald-500 hover:bg-emerald-400 text-black font-black text-sm tracking-wider uppercase rounded-2xl shadow-lg shadow-emerald-500/25 flex items-center justify-center transition active:scale-[0.98]">
+            New Session
+          </button>
+          <button onclick="switchScreen('home')" class="w-full h-12 bg-[#18261e] hover:bg-[#203328] border border-emerald-900/60 text-white font-bold text-sm rounded-2xl flex items-center justify-center transition">
+            View History
+          </button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    // --- Application State & Seed Data ---
+    const initialSession16 = {
+      id: "session-16",
+      venue: "PBKC",
+      game: "$1/$2 NLH",
+      buyIn: 200,
+      cashOut: 200,
+      plannedLengthMinutes: 360,
+      checkInIntervalMinutes: 20,
+      status: "active", // active or ended
+      elapsedMinutes: 200, // 3h 20m
+      hands: [
+        { id: "h13", name: "H13", outcome: "won", diff: "+$28", tag: "A♠ K♦ > Board: A♥ 7♣ 2♦", vpip: true, pfr: true },
+        { id: "h12", name: "H12", outcome: "lost", diff: "-$15", tag: "Q♦ J♦ > Folded to river bet", vpip: true, pfr: false },
+        { id: "h11", name: "H11", outcome: "whiffed", diff: "", tag: "7♣ 3♠ > No board action", vpip: true, pfr: false },
+        { id: "h10", name: "H10", outcome: "wonPreflop", diff: "", tag: "KK 3-bet SB — won preflop", vpip: true, pfr: true },
+        { id: "h9",  name: "H9",  outcome: "won", diff: "+$67", tag: "87s CO — won $67 pot", vpip: true, pfr: false },
+        { id: "h8",  name: "H8",  outcome: "whiffed", diff: "", tag: "54o bluff", vpip: true, pfr: true },
+        { id: "h7",  name: "H7",  outcome: "wonPreflop", diff: "", tag: "AA limp-re-raise", vpip: true, pfr: true },
+        { id: "h6",  name: "H6",  outcome: "won", diff: "+$42", tag: "99 flopped set", vpip: true, pfr: true },
+        { id: "h5",  name: "H5",  outcome: "wonPreflop", diff: "", tag: "AKs 4-bet shove", vpip: true, pfr: true },
+        { id: "h4",  name: "H4",  outcome: "whiffed", diff: "", tag: "JTs missed flush draw", vpip: true, pfr: false },
+        { id: "h3",  name: "H3",  outcome: "wonPreflop", diff: "", tag: "AQo HJ won c-bet", vpip: true, pfr: true },
+        { id: "h2",  name: "H2",  outcome: "whiffed", diff: "", tag: "66 folded to turn bet", vpip: true, pfr: false },
+        { id: "h1",  name: "H1",  outcome: "won", diff: "+$35", tag: "TT rivered flush", vpip: true, pfr: true }
+      ],
+      checkIns: [
+        { num: 1, state: "Focused / Sharp" },
+        { num: 2, state: "Feeling Good" },
+        { num: 3, state: "Patient / Calm" },
+        { num: 4, state: "Focused / Sharp" },
+        { num: 5, state: "Feeling Good" },
+        { num: 6, state: "Patient / Calm" },
+        { num: 7, state: "Bored / Restless" },
+        { num: 8, state: "Focused / Sharp" },
+        { num: 9, state: "Feeling Good" },
+        { num: 10, state: "Sharp" }
+      ]
+    };
+
+    // History across 11 sessions: $3,400 in, $4,632 out, +$1,232, 142 hands
+    const historicalSessions = [
+      { venue: "PBKC", game: "$1/$2 NLH", date: "Sat, Nov 28", in: 200, out: 200, net: 0, hands: 13, vpip: "13.0%", pfr: "8.0%" },
+      { venue: "PBKC", game: "$1/$2 NLH", date: "Thu, Nov 26", in: 300, out: 520, net: 220, hands: 14, vpip: "28.6%", pfr: "21.4%" },
+      { venue: "Seminole HR", game: "$1/$2 NLH", date: "Sun, Nov 22", in: 400, out: 780, net: 380, hands: 16, vpip: "31.2%", pfr: "18.8%" },
+      { venue: "PBKC", game: "$1/$2 NLH", date: "Wed, Nov 18", in: 300, out: 180, net: -120, hands: 12, vpip: "25.0%", pfr: "16.7%" },
+      { venue: "Isle Casino", game: "$1/$2 NLH", date: "Fri, Nov 13", in: 300, out: 610, net: 310, hands: 15, vpip: "33.3%", pfr: "26.7%" },
+      { venue: "PBKC", game: "$1/$2 NLH", date: "Sat, Nov 07", in: 200, out: 0, net: -200, hands: 11, vpip: "27.3%", pfr: "18.2%" },
+      { venue: "Seminole CC", game: "$1/$2 NLH", date: "Sun, Nov 01", in: 400, out: 890, net: 490, hands: 17, vpip: "35.3%", pfr: "23.5%" },
+      { venue: "PBKC", game: "$1/$2 NLH", date: "Wed, Oct 28", in: 300, out: 410, net: 110, hands: 13, vpip: "30.8%", pfr: "15.4%" },
+      { venue: "PBKC", game: "$1/$2 NLH", date: "Fri, Oct 23", in: 400, out: 242, net: -158, hands: 10, vpip: "30.0%", pfr: "20.0%" },
+      { venue: "Isle Casino", game: "$1/$2 NLH", date: "Sun, Oct 18", in: 300, out: 480, net: 180, hands: 11, vpip: "36.4%", pfr: "18.2%" },
+      { venue: "PBKC", game: "$1/$2 NLH", date: "Wed, Oct 14", in: 300, out: 320, net: 20, hands: 10, vpip: "30.0%", pfr: "10.0%" }
+    ];
+
+    let currentSession = JSON.parse(JSON.stringify(initialSession16));
+    let isPaused = false;
+    let nextCheckInMinutes = 8;
+    let currentCheckInNumber = 12;
+
+    // Check-in form draft state
+    let checkInDraft = {
+      vpip: true,
+      pfr: false,
+      outcome: 'won',
+      tag: 'KK 3-bet SB',
+      mentalState: 'Feeling Good'
+    };
+
+    // Navigation
+    function switchScreen(screenName) {
+      document.querySelectorAll('#screenContainer > div').forEach(el => el.classList.add('hidden'));
+      const target = document.getElementById(`screen-${screenName}`);
+      if (target) {
+        target.classList.remove('hidden');
+      }
+      if (screenName === 'live') {
+        renderLiveScreen();
+      } else if (screenName === 'home') {
+        renderHomeScreen();
+      } else if (screenName === 'summary') {
+        renderSummaryScreen();
+      }
+    }
+
+    // --- Render Functions ---
+
+    function renderHomeScreen() {
+      const listEl = document.getElementById('homeSessionsList');
+      listEl.innerHTML = '';
+
+      historicalSessions.forEach((s, idx) => {
+        const netClass = s.net > 0 ? 'text-emerald-400' : (s.net < 0 ? 'text-red-400' : 'text-gray-300');
+        const netSign = s.net > 0 ? `+$${s.net}` : (s.net < 0 ? `-$${Math.abs(s.net)}` : `$0`);
+
+        const row = document.createElement('div');
+        row.className = "card-surface rounded-xl p-3 flex items-center justify-between cursor-pointer hover:border-emerald-500/40 transition";
+        row.onclick = () => {
+          if (idx === 0 && currentSession.status === 'active') {
+            switchScreen('live');
+          } else {
+            switchScreen('summary');
+          }
+        };
+        row.innerHTML = `
+          <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-full poker-chip flex items-center justify-center text-[10px] font-bold text-amber-300">
+              ${s.venue.slice(0, 2).toUpperCase()}
+            </div>
+            <div>
+              <div class="flex items-center gap-1.5">
+                <span class="text-sm font-bold text-white">${s.venue}</span>
+                <span class="text-xs text-gray-500">•</span>
+                <span class="text-xs text-gray-300">${s.game}</span>
+              </div>
+              <p class="text-[11px] text-gray-400">${s.date} • ${s.hands} hands ${idx === 0 && currentSession.status === 'active' ? '<span class="text-emerald-400 font-bold">• LIVE</span>' : ''}</p>
+            </div>
+          </div>
+          <div class="text-right">
+            <p class="text-base font-black ${netClass}">${netSign}</p>
+            <p class="text-[10px] text-gray-500">In: $${s.in}</p>
+          </div>
+        `;
+        listEl.appendChild(row);
+      });
+    }
+
+    function renderLiveScreen() {
+      document.getElementById('liveVenueGameTitle').innerText = `${currentSession.venue} ${currentSession.game}`;
+      document.getElementById('liveElapsedDisplay').innerText = formatElapsed(currentSession.elapsedMinutes);
+      document.getElementById('liveNextCheckinDisplay').innerText = isPaused ? "Paused" : `in ${nextCheckInMinutes}m`;
+      
+      const inVal = currentSession.buyIn;
+      const outVal = currentSession.cashOut || inVal;
+      const netVal = outVal - inVal;
+
+      document.getElementById('liveInOutText').innerText = `$${inVal} In • $${outVal} Out`;
+      const netBadge = document.getElementById('liveBreakEvenBadge');
+      if (netVal === 0) {
+        netBadge.innerHTML = `<span>⚖️</span><span>Break Even • $0</span>`;
+        netBadge.className = "px-2.5 py-0.5 rounded-lg bg-emerald-900/40 text-emerald-400 border border-emerald-700/40 text-xs font-bold flex items-center gap-1";
+      } else if (netVal > 0) {
+        netBadge.innerHTML = `<span>Profit • +$${netVal}</span>`;
+        netBadge.className = "px-2.5 py-0.5 rounded-lg bg-emerald-900/60 text-emerald-400 border border-emerald-500 text-xs font-bold flex items-center gap-1";
+      } else {
+        netBadge.innerHTML = `<span>Down • -$${Math.abs(netVal)}</span>`;
+        netBadge.className = "px-2.5 py-0.5 rounded-lg bg-red-950/60 text-red-400 border border-red-700 text-xs font-bold flex items-center gap-1";
+      }
+
+      // Hands metrics
+      const hands = currentSession.hands;
+      const totalHands = hands.length;
+      const vpipCount = hands.filter(h => h.vpip).length;
+      const pfrCount = hands.filter(h => h.pfr).length;
+      const wonCount = hands.filter(h => h.outcome === 'won' || h.outcome === 'wonPreflop').length;
+      const lostCount = hands.filter(h => h.outcome === 'lost').length;
+      const whiffedCount = hands.filter(h => h.outcome === 'whiffed').length;
+
+      const vpipPct = totalHands > 0 ? ((vpipCount / totalHands) * 100).toFixed(1) : "0.0";
+      const pfrPct = totalHands > 0 ? ((pfrCount / totalHands) * 100).toFixed(1) : "0.0";
+
+      document.getElementById('liveVpipCount').innerText = vpipCount;
+      document.getElementById('liveVpipPct').innerText = `${vpipPct}% VPIP`;
+      document.getElementById('livePfrCount').innerText = pfrCount;
+      document.getElementById('livePfrPct').innerText = `${pfrPct}% PFR`;
+
+      document.getElementById('liveWonBadge').innerText = `✓ ${wonCount} Won`;
+      document.getElementById('liveLostBadge').innerText = `✕ ${lostCount} Lost`;
+      document.getElementById('liveWhiffedBadge').innerText = `— ${whiffedCount} Whiffed`;
+
+      const hours = currentSession.elapsedMinutes / 60;
+      const estimatedDealt = Math.max(totalHands, Math.round(hours * 30));
+      document.getElementById('liveHandsDealtEstimate').innerText = `${totalHands} hands • ≈${estimatedDealt} hands dealt`;
+
+      // Recent hands list (top 3)
+      const listEl = document.getElementById('liveRecentHandsList');
+      listEl.innerHTML = '';
+      hands.slice(0, 3).forEach(h => {
+        const item = document.createElement('div');
+        item.className = "flex items-start justify-between py-1 border-b border-emerald-950/80 last:border-0";
+        
+        let outcomeColor = "text-emerald-400";
+        let outcomeTitle = "Won";
+        if (h.outcome === 'lost') { outcomeColor = "text-red-400"; outcomeTitle = "Lost"; }
+        else if (h.outcome === 'whiffed') { outcomeColor = "text-gray-400"; outcomeTitle = "Whiffed"; }
+        else if (h.outcome === 'wonPreflop') { outcomeColor = "text-teal-400"; outcomeTitle = "Won preflop"; }
+
+        item.innerHTML = `
+          <div class="w-28 font-bold ${outcomeColor}">
+            ${h.name} • ${outcomeTitle} ${h.diff}
+          </div>
+          <div class="flex-1 text-right text-gray-300 font-medium truncate pl-2">
+            ${h.tag}
+          </div>
+        `;
+        listEl.appendChild(item);
+      });
+    }
+
+    function renderSummaryScreen() {
+      const inVal = currentSession.buyIn;
+      const outVal = currentSession.cashOut || inVal;
+      const netVal = outVal - inVal;
+
+      document.getElementById('summaryVenueDate').innerText = `${currentSession.venue} ${currentSession.game} • Nov 28, 2026`;
+      document.getElementById('summaryInLabel').innerText = `$${inVal} IN`;
+      document.getElementById('summaryInValue').innerText = `$${inVal}`;
+      document.getElementById('summaryOutLabel').innerText = `$${outVal} OUT`;
+      document.getElementById('summaryOutValue').innerText = `$${outVal}`;
+      document.getElementById('summaryCashOutInput').value = outVal;
+
+      const badge = document.getElementById('summaryNetBadge');
+      const netText = document.getElementById('summaryNetText');
+      if (netVal === 0) {
+        badge.innerText = "BREAK EVEN • Net $0";
+        badge.className = "inline-block px-3 py-1 rounded-full bg-emerald-950 text-emerald-400 border border-emerald-700 text-xs font-black";
+        netText.innerText = "Net $0";
+        netText.className = "font-bold text-emerald-400";
+      } else if (netVal > 0) {
+        badge.innerText = `PROFIT • +$${netVal}`;
+        badge.className = "inline-block px-3 py-1 rounded-full bg-emerald-900 text-emerald-300 border border-emerald-500 text-xs font-black";
+        netText.innerText = `+$${netVal}`;
+        netText.className = "font-bold text-emerald-400";
+      } else {
+        badge.innerText = `LOSS • -$${Math.abs(netVal)}`;
+        badge.className = "inline-block px-3 py-1 rounded-full bg-red-950 text-red-400 border border-red-700 text-xs font-black";
+        netText.innerText = `-$${Math.abs(netVal)}`;
+        netText.className = "font-bold text-red-400";
+      }
+
+      // Hands
+      const hands = currentSession.hands;
+      const totalHands = hands.length;
+      const wonCount = hands.filter(h => h.outcome === 'won' || h.outcome === 'wonPreflop').length;
+      const lostCount = hands.filter(h => h.outcome === 'lost').length;
+      const whiffedCount = hands.filter(h => h.outcome === 'whiffed').length;
+      const vpipCount = hands.filter(h => h.vpip).length;
+      const pfrCount = hands.filter(h => h.pfr).length;
+
+      document.getElementById('summaryHandsPlayedHeader').innerText = `HANDS PLAYED: ${totalHands}`;
+      document.getElementById('summaryWonPill').innerText = `✓ ${wonCount} Won`;
+      document.getElementById('summaryLostPill').innerText = `✕ ${lostCount} Lost`;
+      document.getElementById('summaryWhiffedPill').innerText = `— ${whiffedCount} Whiffed`;
+      document.getElementById('summaryVpipVal').innerText = totalHands > 0 ? `${((vpipCount / totalHands) * 100).toFixed(1)}%` : "0.0%";
+      document.getElementById('summaryPfrVal').innerText = totalHands > 0 ? `${((pfrCount / totalHands) * 100).toFixed(1)}%` : "0.0%";
+      document.getElementById('summaryFooterCadence').innerText = `🕒 ${formatElapsed(currentSession.elapsedMinutes)} played • ${currentSession.checkIns.length} check-ins • ~20min/check-in`;
+
+      // Mental state timeline
+      const timelineEl = document.getElementById('summaryMentalTimeline');
+      timelineEl.innerHTML = '';
+      currentSession.checkIns.forEach(ci => {
+        const chip = document.createElement('div');
+        chip.className = "bg-[#14231b] border border-emerald-900/60 rounded-lg px-2.5 py-1 text-center shrink-0";
+        chip.innerHTML = `
+          <span class="text-[9px] font-bold text-gray-400 block">#${ci.num}</span>
+          <span class="text-xs font-semibold text-emerald-300">${ci.state}</span>
+        `;
+        timelineEl.appendChild(chip);
+      });
+    }
+
+    function recalcSummaryNet(newCashOut) {
+      const val = parseFloat(newCashOut) || currentSession.buyIn;
+      currentSession.cashOut = val;
+      renderSummaryScreen();
+    }
+
+    // --- Actions ---
+
+    function handleStartSession() {
+      const venue = document.getElementById('setupVenue').value.trim() || 'PBKC';
+      const game = document.getElementById('setupGame').value.trim() || '$1/$2 NLH';
+      const buyIn = parseFloat(document.getElementById('setupBuyIn').value) || 200;
+      const lengthHours = parseInt(document.getElementById('setupLengthSelect').value) || 6;
+
+      currentSession = {
+        id: "session-" + Date.now(),
+        venue: venue,
+        game: game,
+        buyIn: buyIn,
+        cashOut: buyIn,
+        plannedLengthMinutes: lengthHours * 60,
+        checkInIntervalMinutes: 20,
+        status: "active",
+        elapsedMinutes: 0,
+        hands: [],
+        checkIns: []
+      };
+
+      currentCheckInNumber = 1;
+      nextCheckInMinutes = 20;
+      isPaused = false;
+
+      switchScreen('live');
+    }
+
+    function togglePauseResume() {
+      isPaused = !isPaused;
+      const btn = document.getElementById('liveBtnPause');
+      const text = document.getElementById('livePauseText');
+      const icon = document.getElementById('livePauseIcon');
+      const statusBadge = document.getElementById('liveStatusBadge');
+
+      if (isPaused) {
+        text.innerText = "Resume";
+        icon.innerText = "▶";
+        btn.classList.add('bg-amber-500', 'text-black');
+        btn.classList.remove('bg-[#1e2e25]', 'text-white');
+        statusBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>PAUSED`;
+        statusBadge.className = "ml-1 px-2 py-0.5 rounded-full bg-amber-950 text-amber-400 border border-amber-800 text-[10px] font-black flex items-center gap-1";
+      } else {
+        text.innerText = "Pause";
+        icon.innerText = "⏸";
+        btn.classList.remove('bg-amber-500', 'text-black');
+        btn.classList.add('bg-[#1e2e25]', 'text-white');
+        statusBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>LIVE`;
+        statusBadge.className = "ml-1 px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-400 border border-emerald-800 text-[10px] font-black flex items-center gap-1";
+      }
+      renderLiveScreen();
+    }
+
+    function handleEndSession() {
+      currentSession.status = "ended";
+      switchScreen('summary');
+    }
+
+    function openCheckInSheet() {
+      document.getElementById('checkInNumberTitle').innerText = `Check-in ${currentCheckInNumber}`;
+      document.getElementById('checkInSubDetails').innerText = `8:42 PM • ${formatElapsed(currentSession.elapsedMinutes)} in • ${currentSession.game} Session`;
+      switchScreen('checkin');
+    }
+
+    function triggerNotificationNow() {
+      const toast = document.getElementById('simulatedNotification');
+      toast.classList.remove('hidden');
+      setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 7000);
+    }
+
+    function handleNotificationTap() {
+      document.getElementById('simulatedNotification').classList.add('hidden');
+      openCheckInSheet();
+    }
+
+    function setVpip(val) {
+      checkInDraft.vpip = val;
+      const btnY = document.getElementById('btnVpipYes');
+      const btnN = document.getElementById('btnVpipNo');
+      if (val) {
+        btnY.className = "py-1.5 rounded-lg bg-emerald-500 text-black font-bold text-center";
+        btnN.className = "py-1.5 rounded-lg bg-gray-700/60 text-gray-300 font-semibold text-center";
+      } else {
+        btnY.className = "py-1.5 rounded-lg bg-gray-700/60 text-gray-300 font-semibold text-center";
+        btnN.className = "py-1.5 rounded-lg bg-gray-500 text-white font-bold text-center";
+        setPfr(false);
+      }
+    }
+
+    function setPfr(val) {
+      checkInDraft.pfr = val;
+      const btnY = document.getElementById('btnPfrYes');
+      const btnN = document.getElementById('btnPfrNo');
+      if (val) {
+        btnY.className = "py-1.5 rounded-lg bg-emerald-500 text-black font-bold text-center";
+        btnN.className = "py-1.5 rounded-lg bg-gray-700/60 text-gray-300 font-semibold text-center";
+        setVpip(true);
+      } else {
+        btnY.className = "py-1.5 rounded-lg bg-gray-700/60 text-gray-300 font-semibold text-center";
+        btnN.className = "py-1.5 rounded-lg bg-emerald-500 text-black font-bold text-center";
+      }
+    }
+
+    function selectOutcome(outcome) {
+      checkInDraft.outcome = outcome;
+      const ids = ['Won', 'Lost', 'Whiffed', 'WonPreflop'];
+      ids.forEach(id => {
+        const btn = document.getElementById(`btnOutcome${id}`);
+        btn.classList.remove('border-2', 'border-emerald-400', 'border-red-400', 'border-white', 'border-teal-400');
+        btn.classList.add('border-emerald-900/60');
+      });
+
+      const selectedBtn = document.getElementById(`btnOutcome${outcome.charAt(0).toUpperCase() + outcome.slice(1)}`);
+      if (outcome === 'won') {
+        selectedBtn.classList.add('border-2', 'border-emerald-400');
+      } else if (outcome === 'lost') {
+        selectedBtn.classList.add('border-2', 'border-red-400');
+      } else if (outcome === 'whiffed') {
+        selectedBtn.classList.add('border-2', 'border-white');
+      } else if (outcome === 'wonPreflop') {
+        selectedBtn.classList.add('border-2', 'border-teal-400');
+      }
+    }
+
+    function setHandTag(t) {
+      document.getElementById('checkInHandTag').value = t;
+      checkInDraft.tag = t;
+    }
+
+    function selectMentalState(state) {
+      checkInDraft.mentalState = state;
+      document.querySelectorAll('.mental-pill').forEach(btn => {
+        if (btn.innerText.includes(state)) {
+          btn.className = "mental-pill py-2.5 px-1 rounded-xl bg-emerald-500 text-black font-bold text-center border border-emerald-400 truncate";
+        } else {
+          btn.className = "mental-pill py-2.5 px-1 rounded-xl bg-[#1a2b21] text-gray-300 font-semibold text-center border border-emerald-900/60 truncate";
+        }
+      });
+    }
+
+    function handleSaveCheckIn() {
+      const tag = document.getElementById('checkInHandTag').value || checkInDraft.tag;
+      const newHandNum = currentSession.hands.length + 1;
+
+      // Add hand
+      currentSession.hands.unshift({
+        id: "h" + newHandNum,
+        name: "H" + newHandNum,
+        outcome: checkInDraft.outcome,
+        diff: checkInDraft.outcome === 'won' ? "+$25" : (checkInDraft.outcome === 'lost' ? "-$15" : ""),
+        tag: tag,
+        vpip: checkInDraft.vpip,
+        pfr: checkInDraft.pfr
+      });
+
+      // Record check-in
+      currentSession.checkIns.push({
+        num: currentCheckInNumber,
+        state: checkInDraft.mentalState
+      });
+
+      currentCheckInNumber += 1;
+      currentSession.elapsedMinutes += 20;
+      nextCheckInMinutes = 20;
+
+      switchScreen('live');
+    }
+
+    function shareSummaryText() {
+      const text = `Table Mate Session Summary: ${currentSession.venue} ${currentSession.game}\nDuration: ${formatElapsed(currentSession.elapsedMinutes)}\nBuy-in: $${currentSession.buyIn} | Cash-out: $${currentSession.cashOut}\nNet: $${currentSession.cashOut - currentSession.buyIn}`;
+      navigator.clipboard?.writeText(text);
+      alert("Summary copied to clipboard!");
+    }
+
+    // --- Helpers ---
+    function formatElapsed(mins) {
+      const h = Math.floor(mins / 60);
+      const m = mins % 60;
+      if (h > 0) return `${h}h ${m}m`;
+      return `${m}m`;
+    }
+
+    function setSetupVenue(v) { document.getElementById('setupVenue').value = v; }
+    function setSetupGame(g) { document.getElementById('setupGame').value = g; }
+    function setSetupBuyIn(b) { document.getElementById('setupBuyIn').value = b; }
+    function setSetupInterval(i) {
+      const minutes = parseInt(i) || 20;
+      document.getElementById('setupIntervalDisplay').innerText = `${minutes} minutes`;
+      const select = document.getElementById('setupIntervalSelect');
+      if (select && select.value !== String(minutes)) {
+        select.value = String(minutes);
+      }
+      updateSetupCalculatedCheckins();
+    }
+    function updateSetupLength(h) {
+      document.getElementById('setupLengthDisplay').innerText = `${h} hours`;
+      updateSetupCalculatedCheckins();
+    }
+    function updateSetupCalculatedCheckins() {
+      const intervalSelect = document.getElementById('setupIntervalSelect');
+      const interval = parseInt(intervalSelect ? intervalSelect.value : 20) || 20;
+      const lengthHours = parseInt(document.getElementById('setupLengthSelect').value) || 6;
+      const count = Math.floor((lengthHours * 60) / interval);
+      document.getElementById('setupCheckinsCountMsg').innerText = `${count} check-ins will be scheduled`;
+      document.querySelector('#screen-setup .card-surface + div p.text-\\[11px\\]').innerText = 
+        `Check-ins will arrive every ${interval} min during this live session • ~ every ${interval} min`;
+    }
+
+    function resetToSampleData() {
+      currentSession = JSON.parse(JSON.stringify(initialSession16));
+      isPaused = false;
+      nextCheckInMinutes = 8;
+      currentCheckInNumber = 12;
+      renderHomeScreen();
+      switchScreen('home');
+    }
+
+    // Init on load
+    renderHomeScreen();
+  </script>
+</body>
+</html>
