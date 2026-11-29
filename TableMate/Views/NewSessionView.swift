@@ -8,16 +8,16 @@ public struct NewSessionView: View {
 
     public var onSessionStarted: ((Session) -> Void)?
 
-    @State private var venue: String = "PBKC"
+    @State private var venue: String = ""
     @State private var game: String = "$1/$2 NLH"
-    @State private var buyInText: String = "200"
+    @State private var buyInText: String = ""
     @State private var checkInIntervalMinutes: Int = 20
     @State private var plannedLengthHours: Int = 6
 
     @State private var showingPermissionDeniedAlert = false
     @State private var isScheduling = false
 
-    private let venueQuickPicks = ["PBKC", "Seminole Hard Rock", "Isle Casino", "Bellagio", "Aria", "Horseshoe", "Commerce"]
+    private let venueQuickPicks = ["PBKC", "Seminole Hard Rock", "Isle Casino", "Bellagio", "Aria", "Horseshoe", "Commerce", "Home Game"]
     private let gameQuickPicks = ["$1/$2 NLH", "$1/$3 NLH", "$2/$5 NLH", "$5/$10 NLH", "$1/$2 PLO", "$2/$2 PLO"]
     private let buyInQuickPicks = [100, 200, 300, 400, 500, 1000]
 
@@ -123,13 +123,24 @@ public struct NewSessionView: View {
                 .padding(.top, 2)
 
             VStack(alignment: .leading, spacing: 4) {
-                Text("Venue")
+                Text("Casino / Venue")
                     .font(.system(size: 13, weight: .medium))
                     .foregroundColor(PokerTheme.textMuted)
 
-                TextField("Venue name", text: $venue)
-                    .font(.system(size: 22, weight: .bold))
-                    .foregroundColor(PokerTheme.textPrimary)
+                HStack {
+                    TextField("Type casino name...", text: $venue)
+                        .font(.system(size: 20, weight: .bold))
+                        .foregroundColor(PokerTheme.textPrimary)
+                        .autocorrectionDisabled()
+
+                    if !venue.isEmpty {
+                        Button(action: { venue = "" }) {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 16))
+                                .foregroundColor(PokerTheme.textMuted)
+                        }
+                    }
+                }
 
                 // Quick picks
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -166,9 +177,20 @@ public struct NewSessionView: View {
                     .font(.system(size: 13, weight: .medium))
                     .foregroundColor(PokerTheme.textMuted)
 
-                TextField("Game / stakes", text: $game)
-                    .font(.system(size: 22, weight: .bold))
-                    .foregroundColor(PokerTheme.textPrimary)
+                HStack {
+                    TextField("Game / stakes", text: $game)
+                        .font(.system(size: 20, weight: .bold))
+                        .foregroundColor(PokerTheme.textPrimary)
+                        .autocorrectionDisabled()
+
+                    if !game.isEmpty {
+                        Button(action: { game = "" }) {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 16))
+                                .foregroundColor(PokerTheme.textMuted)
+                        }
+                    }
+                }
 
                 // Quick picks
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -199,18 +221,26 @@ public struct NewSessionView: View {
                 .padding(.top, 2)
 
             VStack(alignment: .leading, spacing: 4) {
-                Text("Buy-in")
+                Text("Buy-in Amount")
                     .font(.system(size: 13, weight: .medium))
                     .foregroundColor(PokerTheme.textMuted)
 
-                HStack(spacing: 2) {
+                HStack(spacing: 4) {
                     Text("$")
                         .font(.system(size: 22, weight: .bold))
                         .foregroundColor(PokerTheme.primaryGreen)
-                    TextField("200", text: $buyInText)
+                    TextField("Type amount (e.g. 200, 500)", text: $buyInText)
                         .keyboardType(.numberPad)
-                        .font(.system(size: 22, weight: .bold))
+                        .font(.system(size: 20, weight: .bold))
                         .foregroundColor(PokerTheme.textPrimary)
+
+                    if !buyInText.isEmpty {
+                        Button(action: { buyInText = "" }) {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 16))
+                                .foregroundColor(PokerTheme.textMuted)
+                        }
+                    }
                 }
 
                 // Quick picks
@@ -394,11 +424,16 @@ public struct NewSessionView: View {
             return
         }
 
-        let buyIn = Double(buyInText) ?? 200.0
+        let cleanedBuyIn = Double(buyInText.replacingOccurrences(of: "$", with: "").trimmingCharacters(in: .whitespaces)) ?? 200.0
+        let cleanedVenue = venue.trimmingCharacters(in: .whitespaces)
+        let finalVenue = cleanedVenue.isEmpty ? "Casino" : cleanedVenue
+        let cleanedGame = game.trimmingCharacters(in: .whitespaces)
+        let finalGame = cleanedGame.isEmpty ? "$1/$2 NLH" : cleanedGame
+
         let newSession = Session(
-            venue: venue.isEmpty ? "PBKC" : venue,
-            game: game.isEmpty ? "$1/$2 NLH" : game,
-            buyIn: buyIn,
+            venue: finalVenue,
+            game: finalGame,
+            buyIn: cleanedBuyIn,
             cashOut: nil,
             plannedLengthMinutes: plannedLengthHours * 60,
             checkInIntervalMinutes: checkInIntervalMinutes,

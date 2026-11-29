@@ -11,17 +11,11 @@ public struct CheckInSheetView: View {
     // Hand inputs
     @State private var vpip: Bool = true
     @State private var pfr: Bool = false
-    @State private var selectedOutcome: HandOutcome? = .won
+    @State private var selectedOutcome: HandOutcome? = nil
     @State private var isSplitPot: Bool = false
-    @State private var handTag: String = "KK 3-bet SB"
+    @State private var handTag: String = ""
     @State private var selectedMentalState: String = "Feeling Good"
     @State private var noHandsPlayedThisInterval: Bool = false
-
-    // Quick tag suggestions for fast 1-tap entry at the table
-    private let quickTags = [
-        "KK 3-bet SB", "87s CO pot", "54o bluff", "AA 3-bet",
-        "AKs 4-bet shove", "Flopped set", "Missed draw", "Blind vs Blind"
-    ]
 
     private let mentalStates = [
         "Feeling Good", "Focused / Sharp", "Patient / Calm",
@@ -372,21 +366,42 @@ public struct CheckInSheetView: View {
         }
     }
 
-    // MARK: - Hand Tag Section (Matching Mockup 2)
+    // MARK: - Hand Tag Section
     private var handTagSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Hand tag")
-                .font(.system(size: 15, weight: .bold))
-                .foregroundColor(PokerTheme.textPrimary)
-
-            HStack(spacing: 10) {
-                TextField("e.g. KK 3-bet SB", text: $handTag)
-                    .font(.system(size: 16, weight: .semibold))
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Hand notes (optional)")
+                    .font(.system(size: 15, weight: .bold))
                     .foregroundColor(PokerTheme.textPrimary)
 
-                Image(systemName: "square.and.pencil")
-                    .font(.system(size: 18))
-                    .foregroundColor(PokerTheme.textSecondary)
+                Spacer()
+
+                if !handTag.isEmpty {
+                    Button("Clear") {
+                        handTag = ""
+                    }
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(PokerTheme.textMuted)
+                }
+            }
+
+            HStack(spacing: 10) {
+                TextField("Type hand notes...", text: $handTag)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(PokerTheme.textPrimary)
+                    .autocorrectionDisabled()
+
+                if !handTag.isEmpty {
+                    Button(action: { handTag = "" }) {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 16))
+                            .foregroundColor(PokerTheme.textMuted)
+                    }
+                } else {
+                    Image(systemName: "square.and.pencil")
+                        .font(.system(size: 18))
+                        .foregroundColor(PokerTheme.textSecondary)
+                }
             }
             .padding(14)
             .background(Color(red: 16/255, green: 30/255, blue: 22/255))
@@ -395,27 +410,6 @@ public struct CheckInSheetView: View {
                 RoundedRectangle(cornerRadius: 12)
                     .stroke(PokerTheme.cardBorder, lineWidth: 1)
             )
-
-            // Quick-pick pills for fast table typing
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(quickTags, id: \.self) { tag in
-                        Button(tag) {
-                            handTag = tag
-                        }
-                        .font(.system(size: 12, weight: .semibold))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(handTag == tag ? PokerTheme.primaryGreen.opacity(0.25) : PokerTheme.cardBackground)
-                        .foregroundColor(handTag == tag ? PokerTheme.primaryGreen : PokerTheme.textSecondary)
-                        .cornerRadius(10)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 10)
-                                .stroke(PokerTheme.cardBorder, lineWidth: 1)
-                        )
-                    }
-                }
-            }
         }
     }
 
@@ -509,10 +503,12 @@ public struct CheckInSheetView: View {
         session.checkIns.append(checkIn)
 
         if !noHandsPlayedThisInterval {
+            let trimmed = handTag.trimmingCharacters(in: .whitespaces)
+            let finalTag = trimmed.isEmpty ? "Hand #\(session.hands.count + 1)" : trimmed
             let hand = Hand(
                 sessionId: session.id,
                 checkInId: checkIn.id,
-                tag: isSplitPot ? "Split pot — \(handTag)" : handTag,
+                tag: isSplitPot ? "Split pot — \(finalTag)" : finalTag,
                 vpip: vpip,
                 pfr: pfr,
                 outcome: isSplitPot ? nil : selectedOutcome,

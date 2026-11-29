@@ -8,6 +8,7 @@ public struct HomeView: View {
     @State private var showingNewSessionSheet = false
     @State private var activeLiveSession: Session?
     @State private var selectedHistoricalSession: Session?
+    @State private var showingPastSessionsSheet = false
     @State private var showingSettingsAlert = false
     @AppStorage("app_theme") private var currentThemeRaw: String = AppTheme.pokerFelt.rawValue
 
@@ -17,6 +18,10 @@ public struct HomeView: View {
     }
 
     @ObservedObject private var notificationManager = NotificationManager.shared
+
+    private var pastEndedSessions: [Session] {
+        sessions.filter { $0.status == .ended }
+    }
 
     // Aggregate derived metrics across all sessions
     private var totalIn: Double {
@@ -98,6 +103,9 @@ public struct HomeView: View {
                 NavigationStack {
                     SessionSummaryView(session: session, isReviewMode: true)
                 }
+            }
+            .sheet(isPresented: $showingPastSessionsSheet) {
+                PastSessionsListView()
             }
             .onAppear {
                 // Check if there is an existing active session to restore
@@ -306,13 +314,35 @@ public struct HomeView: View {
     // MARK: - Sessions List Section
     private var sessionsListSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Past Sessions")
-                .font(.system(size: 18, weight: .bold))
-                .foregroundColor(PokerTheme.textPrimary)
+            HStack {
+                Text("Past Sessions")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundColor(PokerTheme.textPrimary)
 
-            if sessions.isEmpty {
+                Spacer()
+
+                if !pastEndedSessions.isEmpty {
+                    Button(action: {
+                        showingPastSessionsSheet = true
+                    }) {
+                        HStack(spacing: 4) {
+                            Text("Open All (\(pastEndedSessions.count))")
+                                .font(.system(size: 13, weight: .bold))
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 11, weight: .bold))
+                        }
+                        .foregroundColor(PokerTheme.primaryGreen)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(PokerTheme.subCardBackground)
+                        .cornerRadius(8)
+                    }
+                }
+            }
+
+            if pastEndedSessions.isEmpty {
                 VStack(spacing: 10) {
-                    Text("No sessions recorded yet")
+                    Text("No past sessions recorded yet")
                         .font(.system(size: 15))
                         .foregroundColor(PokerTheme.textSecondary)
                     Text("Tap 'Start New Session' when sitting down at the table.")
@@ -323,18 +353,62 @@ public struct HomeView: View {
                 .padding(.vertical, 32)
                 .pokerCard()
             } else {
-                ForEach(sessions) { session in
-                    Button(action: {
-                        if session.status == .active || session.status == .paused {
-                            activeLiveSession = session
-                        } else {
-                            selectedHistoricalSession = session
+                // Show ONLY the most recent session directly on home (touch to open)
+                if let latest = pastEndedSessions.first {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("MOST RECENT SESSION")
+                                .font(.system(size: 10, weight: .black))
+                                .foregroundColor(PokerTheme.textMuted)
+                            Spacer()
+                            Text("Touch to open")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundColor(PokerTheme.primaryGreen)
                         }
-                    }) {
-                        sessionRow(session: session)
+                        .padding(.horizontal, 4)
+
+                        Button(action: {
+                            selectedHistoricalSession = latest
+                        }) {
+                            sessionRow(session: latest)
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
+
+                // Dedicated Open Past Sessions button
+                Button(action: {
+                    showingPastSessionsSheet = true
+                }) {
+                    HStack(spacing: 12) {
+                        Image(systemName: "folder.fill")
+                            .font(.system(size: 20))
+                            .foregroundColor(PokerTheme.primaryGreen)
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Open Past Sessions History")
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundColor(PokerTheme.textPrimary)
+                            Text("\(pastEndedSessions.count) sessions recorded • Tap to view all")
+                                .font(.system(size: 12))
+                                .foregroundColor(PokerTheme.textSecondary)
+                        }
+
+                        Spacer()
+
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(PokerTheme.textMuted)
+                    }
+                    .padding(14)
+                    .background(PokerTheme.subCardBackground)
+                    .cornerRadius(14)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14)
+                            .stroke(PokerTheme.cardBorder, lineWidth: 1)
+                    )
+                }
+                .buttonStyle(.plain)
             }
         }
     }
@@ -390,6 +464,137 @@ public struct HomeView: View {
                     Text("Active")
                         .font(.system(size: 11, weight: .bold))
                         .foregroundColor(PokerTheme.primaryGreen)
+                }
+            }
+
+            Image(systemName: "chevron.right")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(PokerTheme.textMuted)
+        }
+        .pokerCard(padding: 14, cornerRadius: 14)
+    }
+}
+
+// MARK: - Dedicated Past Sessions List View
+public struct PastSessionsListView: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var modelContext
+    @Query(sort: \Session.createdAt, order: .reverse) private var allSessions: [Session]
+
+    @State private var searchText: String = ""
+
+    private var pastSessions: [Session] {
+        let ended = allSessions.filter { $0.status == .ended }
+        if searchText.trimmingCharacters(in: .whitespaces).isEmpty {
+            return ended
+        }
+        let q = searchText.lowercased()
+        return ended.filter {
+            $0.venue.lowercased().contains(q) ||
+            $0.game.lowercased().contains(q) ||
+            $0.dateFormatted.lowercased().contains(q)
+        }
+    }
+
+    public init() {}
+
+    public var body: some View {
+        NavigationStack {
+            ZStack {
+                PokerTheme.feltGradient
+                    .ignoresSafeArea()
+
+                ScrollView {
+                    LazyVStack(spacing: 12) {
+                        if pastSessions.isEmpty {
+                            VStack(spacing: 12) {
+                                Image(systemName: "folder")
+                                    .font(.system(size: 42))
+                                    .foregroundColor(PokerTheme.textMuted)
+                                Text(searchText.isEmpty ? "No past sessions recorded" : "No matching sessions found")
+                                    .font(.system(size: 16, weight: .bold))
+                                    .foregroundColor(PokerTheme.textPrimary)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 54)
+                        } else {
+                            ForEach(pastSessions) { session in
+                                NavigationLink {
+                                    SessionSummaryView(session: session, isReviewMode: true)
+                                } label: {
+                                    sessionCard(session: session)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 16)
+                }
+            }
+            .navigationTitle("Past Sessions (\(pastSessions.count))")
+            .navigationBarTitleDisplayMode(.inline)
+            .searchable(text: $searchText, prompt: "Search by venue or game")
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("Done") {
+                        dismiss()
+                    }
+                    .foregroundColor(PokerTheme.primaryGreen)
+                    .fontWeight(.bold)
+                }
+            }
+        }
+    }
+
+    private func sessionCard(session: Session) -> some View {
+        HStack(spacing: 12) {
+            ChipIconView(size: 32, monogram: String(session.venue.prefix(2)).uppercased())
+
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(session.venue)
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundColor(PokerTheme.textPrimary)
+                    Text("•")
+                        .foregroundColor(PokerTheme.textMuted)
+                    Text(session.game)
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundColor(PokerTheme.textSecondary)
+                }
+
+                HStack(spacing: 8) {
+                    Text(session.dateFormatted)
+                        .font(.system(size: 12))
+                        .foregroundColor(PokerTheme.textMuted)
+                    Text("•")
+                        .foregroundColor(PokerTheme.textMuted)
+                    Text("\(session.handsCount) hands")
+                        .font(.system(size: 12))
+                        .foregroundColor(PokerTheme.textSecondary)
+                    Text("•")
+                        .foregroundColor(PokerTheme.textMuted)
+                    Text(session.elapsedFormatted)
+                        .font(.system(size: 12))
+                        .foregroundColor(PokerTheme.textSecondary)
+                }
+            }
+
+            Spacer()
+
+            VStack(alignment: .trailing, spacing: 3) {
+                if let cashOut = session.cashOut {
+                    let net = cashOut - session.buyIn
+                    Text(net >= 0 ? "+$\(Int(net))" : "-$\(Int(abs(net)))")
+                        .font(.system(size: 17, weight: .heavy))
+                        .foregroundColor(net > 0 ? PokerTheme.primaryGreen : (net < 0 ? PokerTheme.lossRed : PokerTheme.textSecondary))
+                    Text("In: $\(Int(session.buyIn)) • Out: $\(Int(cashOut))")
+                        .font(.system(size: 11))
+                        .foregroundColor(PokerTheme.textMuted)
+                } else {
+                    Text("In: $\(Int(session.buyIn))")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(PokerTheme.textSecondary)
                 }
             }
 

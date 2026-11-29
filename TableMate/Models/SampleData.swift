@@ -61,7 +61,7 @@ public struct SampleData {
         // 13 hands total: 8 won (including 4 won preflop), 1 lost, 4 whiffed.
         // VPIP = 13 (100% of these logged hands entered pot), PFR = 8.
         let handDefinitions: [(tag: String, vpip: Bool, pfr: Bool, outcome: HandOutcome, checkInIdx: Int)] = [
-            ("KK 3-bet SB — won preflop", true, true, .wonPreflop, 0),
+            ("Pocket Kings — won preflop", true, true, .wonPreflop, 0),
             ("87s CO — won $67 pot", true, false, .won, 1),
             ("54o bluff", true, true, .whiffed, 2),
             ("A♠ K♦ > Board: A♥ 7♣ 2♦ +$28", true, true, .won, 3),
