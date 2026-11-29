@@ -8,13 +8,21 @@ public struct LiveSessionView: View {
 
     @Bindable public var session: Session
 
+    @AppStorage("app_theme") private var currentThemeRaw: String = AppTheme.pokerFelt.rawValue
+
     @State private var showingCheckInSheet = false
     @State private var showingEndSessionSheet = false
     @State private var activeCheckInNumber: Int = 1
     @State private var currentDate = Date()
     @State private var timerSubscription: Cancellable?
+    @State private var chatDraftText: String = ""
 
     @ObservedObject private var notificationManager = NotificationManager.shared
+
+    private var currentTheme: AppTheme {
+        get { AppTheme(rawValue: currentThemeRaw) ?? .pokerFelt }
+        set { currentThemeRaw = newValue.rawValue }
+    }
 
     public init(session: Session) {
         self.session = session
@@ -34,39 +42,14 @@ public struct LiveSessionView: View {
 
     public var body: some View {
         NavigationStack {
-            ZStack {
-                PokerTheme.feltGradient
-                    .ignoresSafeArea()
-
-                ScrollView {
-                    VStack(spacing: 16) {
-                        // Top Navigation Header
-                        headerBar
-
-                        // Top Session Info Card
-                        sessionHeaderCard
-
-                        // Financial Card
-                        financialCard
-
-                        // Performance (VPIP & PFR)
-                        performanceSection
-
-                        // Hands Logged (Won / Lost / Whiffed)
-                        handsLoggedSection
-
-                        // Recent Hands List
-                        recentHandsSection
-
-                        // Bottom Actions (Pause / Resume, End Session)
-                        actionButtons
-
-                        // Footer note
-                        footerCaption
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 8)
-                    .padding(.bottom, 24)
+            Group {
+                switch currentTheme {
+                case .pokerFelt:
+                    pokerFeltView
+                case .iMessage:
+                    iMessageChatView
+                case .appleNotes:
+                    appleNotesView
                 }
             }
             .navigationBarHidden(true)
@@ -84,14 +67,12 @@ public struct LiveSessionView: View {
                 }
             }
             .onAppear {
-                // UI refresh timer only runs while screen is open to refresh elapsed & countdown
                 timerSubscription = Timer.publish(every: 10, on: .main, in: .common)
                     .autoconnect()
                     .sink { newDate in
                         self.currentDate = newDate
                     }
 
-                // Check if notification arrived requesting specific check-in
                 if let num = notificationManager.pendingCheckInNumberToOpen {
                     self.activeCheckInNumber = num
                     self.showingCheckInSheet = true
@@ -112,8 +93,31 @@ public struct LiveSessionView: View {
         }
     }
 
-    // MARK: - Header Bar
-    private var headerBar: some View {
+    // MARK: - THEME 1: POKER FELT VIEW (Original Casino Look)
+    private var pokerFeltView: some View {
+        ZStack {
+            PokerTheme.feltGradient
+                .ignoresSafeArea()
+
+            ScrollView {
+                VStack(spacing: 16) {
+                    pokerHeaderBar
+                    sessionHeaderCard
+                    financialCard
+                    performanceSection
+                    handsLoggedSection
+                    recentHandsSection
+                    actionButtons
+                    footerCaption
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 24)
+            }
+        }
+    }
+
+    private var pokerHeaderBar: some View {
         HStack {
             HStack(spacing: 8) {
                 ChipIconView(size: 26, monogram: "TM")
@@ -147,7 +151,8 @@ public struct LiveSessionView: View {
 
             Spacer()
 
-            // Quick trigger check-in button (allows player to log hand whenever desired)
+            themeMenuButton
+
             Button(action: {
                 self.activeCheckInNumber = session.completedCheckInsCount + 1
                 self.showingCheckInSheet = true
@@ -176,7 +181,456 @@ public struct LiveSessionView: View {
         .padding(.vertical, 4)
     }
 
-    // MARK: - Session Header Card (Matching Mockup 3)
+    // MARK: - THEME 2: STEALTH iMESSAGE CHAT VIEW
+    private var iMessageChatView: some View {
+        ZStack {
+            Color.black
+                .ignoresSafeArea()
+
+            VStack(spacing: 0) {
+                // iMessage Top Contact Header Bar
+                iMessageHeaderBar
+                Divider().background(Color(white: 0.18))
+
+                // Chat Messages Thread
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(spacing: 12) {
+                            Text("Today \(session.dateFormatted)")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundColor(Color(white: 0.5))
+                                .padding(.top, 8)
+
+                            // Incoming system message: session started
+                            iMessageIncomingBubble(
+                                text: "Session started: \(session.venue) \(session.game)\nBuy-in: $\(Int(session.buyIn)) • Check-ins every \(session.checkInIntervalMinutes)m",
+                                timestamp: session.dateFormatted
+                            )
+
+                            // Check-in & Hand Bubbles
+                            ForEach(session.hands.sorted(by: { $0.createdAt < $1.createdAt })) { hand in
+                                iMessageOutgoingBubble(
+                                    hand: hand,
+                                    timestamp: formatTime(hand.createdAt)
+                                )
+                            }
+
+                            // Active Check-in prompt if running
+                            if session.status == .active {
+                                iMessageIncomingBubble(
+                                    text: "Check-in #\(session.completedCheckInsCount + 1): \(nextCheckInRemainingFormatted)\nTap an outcome below to log in <10s.",
+                                    timestamp: "Now"
+                                )
+                                .id("latest_prompt")
+                            } else if session.status == .paused {
+                                iMessageIncomingBubble(
+                                    text: "Session is paused on break. Tap 'Resume' below when back at the table.",
+                                    timestamp: "Paused"
+                                )
+                            }
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 12)
+                    }
+                }
+
+                // iMessage Bottom Quick-Reply & Typing Bar
+                iMessageBottomBar
+            }
+        }
+    }
+
+    private var iMessageHeaderBar: some View {
+        HStack(spacing: 14) {
+            Button(action: {
+                dismiss()
+            }) {
+                HStack(spacing: 4) {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 17, weight: .semibold))
+                    Text("Messages")
+                        .font(.system(size: 17))
+                }
+                .foregroundColor(PokerTheme.iMessageBlue)
+            }
+
+            Spacer()
+
+            VStack(spacing: 2) {
+                // Circular contact avatar
+                ZStack {
+                    Circle()
+                        .fill(Color(white: 0.35))
+                        .frame(width: 34, height: 34)
+                    Image(systemName: "person.fill")
+                        .font(.system(size: 18))
+                        .foregroundColor(.white)
+                }
+
+                HStack(spacing: 4) {
+                    Text("Session Log")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(.white)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundColor(Color(white: 0.4))
+                }
+            }
+
+            Spacer()
+
+            HStack(spacing: 14) {
+                themeMenuButton
+                Image(systemName: "video")
+                    .font(.system(size: 18))
+                    .foregroundColor(PokerTheme.iMessageBlue)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(Color(white: 0.08))
+    }
+
+    private func iMessageIncomingBubble(text: String, timestamp: String) -> some View {
+        HStack(alignment: .bottom, spacing: 6) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(text)
+                    .font(.system(size: 15))
+                    .foregroundColor(.white)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(PokerTheme.iMessageIncoming)
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+
+            Text(timestamp)
+                .font(.system(size: 10))
+                .foregroundColor(Color(white: 0.45))
+                .padding(.bottom, 2)
+
+            Spacer()
+        }
+    }
+
+    private func iMessageOutgoingBubble(hand: Hand, timestamp: String) -> some View {
+        HStack(alignment: .bottom, spacing: 6) {
+            Spacer()
+
+            Text(timestamp)
+                .font(.system(size: 10))
+                .foregroundColor(Color(white: 0.45))
+                .padding(.bottom, 2)
+
+            VStack(alignment: .trailing, spacing: 3) {
+                let outcomeStr = hand.outcome?.title ?? (hand.isSplit ? "Split pot" : "Hand")
+                let tagStr = hand.tag.isEmpty ? (hand.vpip ? "VPIP pot" : "Folded") : hand.tag
+                Text("\(tagStr) — \(outcomeStr)")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundColor(.white)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(PokerTheme.iMessageBlue)
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+    }
+
+    private var iMessageBottomBar: some View {
+        VStack(spacing: 6) {
+            // Quick Reply Suggestions (Looks like keyboard predictive bar)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    quickReplyButton("Won", outcome: .won)
+                    quickReplyButton("Lost", outcome: .lost)
+                    quickReplyButton("Whiffed", outcome: .whiffed)
+                    quickReplyButton("Won preflop", outcome: .wonPreflop)
+
+                    Button(action: {
+                        self.activeCheckInNumber = session.completedCheckInsCount + 1
+                        self.showingCheckInSheet = true
+                    }) {
+                        Text("+ Details")
+                            .font(.system(size: 13, weight: .bold))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(Color(white: 0.2))
+                            .foregroundColor(.white)
+                            .cornerRadius(14)
+                    }
+
+                    Button(action: {
+                        togglePauseResume()
+                    }) {
+                        Text(session.status == .active ? "Pause" : "Resume")
+                            .font(.system(size: 13, weight: .bold))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(session.status == .active ? Color(white: 0.2) : PokerTheme.winGold)
+                            .foregroundColor(session.status == .active ? .white : .black)
+                            .cornerRadius(14)
+                    }
+
+                    Button(action: {
+                        showingEndSessionSheet = true
+                    }) {
+                        Text("End")
+                            .font(.system(size: 13, weight: .bold))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(Color.red.opacity(0.8))
+                            .foregroundColor(.white)
+                            .cornerRadius(14)
+                    }
+                }
+                .padding(.horizontal, 12)
+            }
+            .padding(.top, 4)
+
+            // Fake iMessage Textbox
+            HStack(spacing: 10) {
+                Image(systemName: "plus.circle.fill")
+                    .font(.system(size: 24))
+                    .foregroundColor(Color(white: 0.45))
+
+                HStack {
+                    TextField("iMessage", text: $chatDraftText)
+                        .font(.system(size: 15))
+                        .foregroundColor(.white)
+
+                    Button(action: {
+                        if !chatDraftText.isEmpty {
+                            quickLogHand(tag: chatDraftText, outcome: .won)
+                            chatDraftText = ""
+                        }
+                    }) {
+                        Image(systemName: "arrow.up.circle.fill")
+                            .font(.system(size: 26))
+                            .foregroundColor(chatDraftText.isEmpty ? Color(white: 0.3) : PokerTheme.iMessageBlue)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(Color(white: 0.12))
+                .cornerRadius(20)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 20)
+                        .stroke(Color(white: 0.22), lineWidth: 1)
+                )
+            }
+            .padding(.horizontal, 12)
+            .padding(.bottom, 8)
+        }
+        .background(Color(white: 0.08))
+    }
+
+    private func quickReplyButton(_ title: String, outcome: HandOutcome) -> some View {
+        Button(action: {
+            quickLogHand(tag: "Live Hand", outcome: outcome)
+        }) {
+            Text(title)
+                .font(.system(size: 13, weight: .semibold))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(Color(white: 0.18))
+                .foregroundColor(.white)
+                .cornerRadius(14)
+        }
+    }
+
+    // MARK: - THEME 3: STEALTH APPLE NOTES VIEW
+    private var appleNotesView: some View {
+        ZStack {
+            PokerTheme.notesBackground
+                .ignoresSafeArea()
+
+            VStack(spacing: 0) {
+                // Notes Top Bar
+                appleNotesHeaderBar
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        // Document Title & Date
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("\(session.dateFormatted) Notes")
+                                .font(.system(size: 28, weight: .bold))
+                                .foregroundColor(.white)
+
+                            Text("\(formatFullDate(session.date)) • \(session.venue) \(session.game)")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundColor(Color(white: 0.55))
+
+                            // Summary bullet
+                            Text("• \(session.elapsedFormatted) • \(session.handsCount) hands • \(session.wonCount)W / \(session.lostCount)L / \(session.whiffedCount)Whiff • Net: $\(Int(session.net))")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundColor(PokerTheme.notesYellow)
+                                .padding(.top, 4)
+                        }
+                        .padding(.top, 8)
+
+                        Divider().background(Color(white: 0.25))
+
+                        // Bulleted list of hands
+                        VStack(alignment: .leading, spacing: 10) {
+                            if session.hands.isEmpty {
+                                Text("• No notes logged yet. Tap '+ Hand' below.")
+                                    .font(.system(size: 15))
+                                    .foregroundColor(Color(white: 0.5))
+                            } else {
+                                ForEach(session.hands.sorted(by: { $0.createdAt > $1.createdAt })) { hand in
+                                    HStack(alignment: .top, spacing: 8) {
+                                        Text("•")
+                                            .font(.system(size: 16, weight: .bold))
+                                            .foregroundColor(PokerTheme.notesYellow)
+
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text("\(formatTime(hand.createdAt)): \(hand.tag.isEmpty ? "Hand" : hand.tag) (\(hand.outcome?.title ?? "Played"))")
+                                                .font(.system(size: 15))
+                                                .foregroundColor(.white)
+
+                                            if let mental = hand.checkIn?.mentalState {
+                                                Text("Status: \(mental)")
+                                                    .font(.system(size: 12))
+                                                    .foregroundColor(Color(white: 0.45))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Spacer(minLength: 40)
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 10)
+                }
+
+                // Notes Bottom Toolbar
+                appleNotesBottomBar
+            }
+        }
+    }
+
+    private var appleNotesHeaderBar: some View {
+        HStack {
+            Button(action: {
+                dismiss()
+            }) {
+                HStack(spacing: 4) {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 17, weight: .semibold))
+                    Text("Notes")
+                        .font(.system(size: 17))
+                }
+                .foregroundColor(PokerTheme.notesYellow)
+            }
+
+            Spacer()
+
+            HStack(spacing: 16) {
+                themeMenuButton
+
+                Button(action: {
+                    togglePauseResume()
+                }) {
+                    Text(session.status == .active ? "Pause" : "Resume")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(PokerTheme.notesYellow)
+                }
+
+                Button(action: {
+                    showingEndSessionSheet = true
+                }) {
+                    Text("Done")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundColor(PokerTheme.notesYellow)
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(PokerTheme.notesCardBackground)
+    }
+
+    private var appleNotesBottomBar: some View {
+        HStack {
+            Text("\(session.handsCount) Notes • Next in \(nextCheckInRemainingFormatted)")
+                .font(.system(size: 12))
+                .foregroundColor(Color(white: 0.5))
+
+            Spacer()
+
+            Button(action: {
+                self.activeCheckInNumber = session.completedCheckInsCount + 1
+                self.showingCheckInSheet = true
+            }) {
+                HStack(spacing: 6) {
+                    Image(systemName: "square.and.pencil")
+                    Text("New Note")
+                        .font(.system(size: 14, weight: .bold))
+                }
+                .foregroundColor(PokerTheme.notesYellow)
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+        .background(PokerTheme.notesCardBackground)
+    }
+
+    // MARK: - THEME PICKER MENU BUTTON
+    private var themeMenuButton: some View {
+        Menu {
+            Section("Display Style") {
+                ForEach(AppTheme.allCases) { theme in
+                    Button(action: {
+                        currentThemeRaw = theme.rawValue
+                    }) {
+                        HStack {
+                            Label(theme.title, systemImage: theme.icon)
+                            if currentTheme == theme {
+                                Image(systemName: "checkmark")
+                            }
+                        }
+                    }
+                }
+            }
+        } label: {
+            Image(systemName: currentTheme == .pokerFelt ? "paintpalette" : (currentTheme == .iMessage ? "message" : "note.text"))
+                .font(.system(size: 17))
+                .foregroundColor(currentTheme == .pokerFelt ? PokerTheme.primaryGreen : (currentTheme == .iMessage ? PokerTheme.iMessageBlue : PokerTheme.notesYellow))
+                .padding(6)
+        }
+    }
+
+    // Helper for quick logging
+    private func quickLogHand(tag: String, outcome: HandOutcome) {
+        let hand = Hand(
+            sessionId: session.id,
+            tag: tag,
+            vpip: true,
+            pfr: outcome == .wonPreflop,
+            outcome: outcome,
+            createdAt: Date()
+        )
+        hand.session = session
+        modelContext.insert(hand)
+        session.hands.append(hand)
+        try? modelContext.save()
+    }
+
+    private func formatTime(_ date: Date) -> String {
+        let f = DateFormatter()
+        f.dateFormat = "h:mm a"
+        return f.string(from: date)
+    }
+
+    private func formatFullDate(_ date: Date) -> String {
+        let f = DateFormatter()
+        f.dateStyle = .medium
+        f.timeStyle = .short
+        return f.string(from: date)
+    }
+
+    // MARK: - Poker Felt Components
     private var sessionHeaderCard: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
@@ -196,12 +650,10 @@ public struct LiveSessionView: View {
             }
 
             HStack(spacing: 24) {
-                // Elapsed
                 HStack(spacing: 8) {
                     Image(systemName: "clock")
                         .font(.system(size: 18))
                         .foregroundColor(PokerTheme.primaryGreen)
-
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Elapsed")
                             .font(.system(size: 11, weight: .medium))
@@ -212,12 +664,10 @@ public struct LiveSessionView: View {
                     }
                 }
 
-                // Next Check-in
                 HStack(spacing: 8) {
                     Image(systemName: "stopwatch")
                         .font(.system(size: 18))
                         .foregroundColor(PokerTheme.primaryGreen)
-
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Next check-in")
                             .font(.system(size: 11, weight: .medium))
@@ -233,7 +683,6 @@ public struct LiveSessionView: View {
         .pokerCard(padding: 18, cornerRadius: 18)
     }
 
-    // MARK: - Financial Card (Matching Mockup 3)
     private var financialCard: some View {
         VStack(spacing: 8) {
             HStack {
@@ -288,7 +737,6 @@ public struct LiveSessionView: View {
         .pokerCard(padding: 14, cornerRadius: 14)
     }
 
-    // MARK: - PERFORMANCE (VPIP & PFR)
     private var performanceSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("PERFORMANCE")
@@ -298,7 +746,6 @@ public struct LiveSessionView: View {
                 .padding(.leading, 4)
 
             HStack(spacing: 12) {
-                // VPIP Card
                 VStack(spacing: 4) {
                     Text("VPIP")
                         .font(.system(size: 12, weight: .bold))
@@ -319,7 +766,6 @@ public struct LiveSessionView: View {
                         .stroke(PokerTheme.cardBorder, lineWidth: 1)
                 )
 
-                // PFR Card
                 VStack(spacing: 4) {
                     Text("PFR")
                         .font(.system(size: 12, weight: .bold))
@@ -343,7 +789,6 @@ public struct LiveSessionView: View {
         }
     }
 
-    // MARK: - HANDS LOGGED (Won / Lost / Whiffed)
     private var handsLoggedSection: some View {
         VStack(spacing: 8) {
             Text("HANDS LOGGED")
@@ -352,7 +797,6 @@ public struct LiveSessionView: View {
                 .tracking(1.0)
 
             HStack(spacing: 8) {
-                // Won badge
                 HStack(spacing: 4) {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.system(size: 13))
@@ -365,7 +809,6 @@ public struct LiveSessionView: View {
                 .background(PokerTheme.primaryGreen)
                 .cornerRadius(20)
 
-                // Lost badge
                 HStack(spacing: 4) {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 13))
@@ -378,7 +821,6 @@ public struct LiveSessionView: View {
                 .background(PokerTheme.lossRed.opacity(0.85))
                 .cornerRadius(20)
 
-                // Whiffed badge
                 HStack(spacing: 4) {
                     Image(systemName: "minus.circle.fill")
                         .font(.system(size: 13))
@@ -401,7 +843,6 @@ public struct LiveSessionView: View {
         .pokerCard(padding: 14, cornerRadius: 16)
     }
 
-    // MARK: - RECENT HANDS (Matching Mockup 3)
     private var recentHandsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -432,7 +873,6 @@ public struct LiveSessionView: View {
                 ForEach(Array(sortedHands.prefix(5).enumerated()), id: \.element.id) { index, hand in
                     let handNum = sortedHands.count - index
                     HStack(alignment: .top, spacing: 10) {
-                        // Hand number & outcome
                         VStack(alignment: .leading, spacing: 2) {
                             Text("H\(handNum) • \(hand.outcome?.title ?? (hand.isSplit ? "Split" : "Hand"))")
                                 .font(.system(size: 13, weight: .bold))
@@ -440,7 +880,6 @@ public struct LiveSessionView: View {
                         }
                         .frame(width: 100, alignment: .leading)
 
-                        // Hand tag details
                         Text(hand.tag.isEmpty ? (hand.vpip ? "VPIP pot" : "Folded pre") : hand.tag)
                             .font(.system(size: 13, weight: .medium))
                             .foregroundColor(PokerTheme.textPrimary)
@@ -465,10 +904,8 @@ public struct LiveSessionView: View {
         }
     }
 
-    // MARK: - Action Buttons (Pause / Resume & End Session)
     private var actionButtons: some View {
         HStack(spacing: 12) {
-            // Pause / Resume Break button
             Button(action: {
                 togglePauseResume()
             }) {
@@ -489,7 +926,6 @@ public struct LiveSessionView: View {
                 )
             }
 
-            // End Session button
             Button(action: {
                 showingEndSessionSheet = true
             }) {
@@ -516,7 +952,6 @@ public struct LiveSessionView: View {
         if session.status == .active {
             session.status = .paused
             session.pausedAt = Date()
-            // Cancel remaining scheduled prompts
             NotificationManager.shared.pauseSession()
         } else if session.status == .paused {
             session.status = .active
@@ -524,7 +959,6 @@ public struct LiveSessionView: View {
                 session.totalPausedSeconds += Date().timeIntervalSince(pausedAt)
                 session.pausedAt = nil
             }
-            // Resume prompts restarting the clock from now
             NotificationManager.shared.resumeSession(
                 session: session,
                 completedCheckInsCount: session.completedCheckInsCount

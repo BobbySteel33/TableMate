@@ -9,6 +9,12 @@ public struct HomeView: View {
     @State private var activeLiveSession: Session?
     @State private var selectedHistoricalSession: Session?
     @State private var showingSettingsAlert = false
+    @AppStorage("app_theme") private var currentThemeRaw: String = AppTheme.pokerFelt.rawValue
+
+    private var currentTheme: AppTheme {
+        get { AppTheme(rawValue: currentThemeRaw) ?? .pokerFelt }
+        set { currentThemeRaw = newValue.rawValue }
+    }
 
     @ObservedObject private var notificationManager = NotificationManager.shared
 
@@ -119,6 +125,39 @@ public struct HomeView: View {
                     .foregroundColor(PokerTheme.textSecondary)
             }
             Spacer()
+
+            Menu {
+                Section("Display Theme") {
+                    ForEach(AppTheme.allCases) { theme in
+                        Button(action: {
+                            currentThemeRaw = theme.rawValue
+                        }) {
+                            HStack {
+                                Label(theme.title, systemImage: theme.icon)
+                                if currentTheme == theme {
+                                    Image(systemName: "checkmark")
+                                }
+                            }
+                        }
+                    }
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: currentTheme.icon)
+                        .font(.system(size: 13, weight: .semibold))
+                    Text(currentTheme.title)
+                        .font(.system(size: 11, weight: .bold))
+                }
+                .foregroundColor(currentTheme == .pokerFelt ? PokerTheme.primaryGreen : (currentTheme == .iMessage ? PokerTheme.iMessageBlue : PokerTheme.notesYellow))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(PokerTheme.subCardBackground)
+                .cornerRadius(10)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10)
+                        .stroke(PokerTheme.cardBorder, lineWidth: 1)
+                )
+            }
         }
         .padding(.vertical, 4)
     }
