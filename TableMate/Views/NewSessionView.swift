@@ -233,6 +233,16 @@ public struct NewSessionView: View {
         .padding(16)
     }
 
+    private let intervalOptions: [(minutes: Int, label: String)] = [
+        (10, "10 min (fast action)"),
+        (15, "15 min"),
+        (20, "20 min (default)"),
+        (25, "25 min"),
+        (30, "30 min"),
+        (45, "45 min"),
+        (60, "60 min (1 hour)")
+    ]
+
     private var intervalRow: some View {
         HStack(alignment: .center, spacing: 14) {
             Image(systemName: "clock")
@@ -252,12 +262,36 @@ public struct NewSessionView: View {
 
             Spacer()
 
-            Picker("Interval", selection: $checkInIntervalMinutes) {
-                Text("20 min (default)").tag(20)
-                Text("30 min").tag(30)
+            Menu {
+                ForEach(intervalOptions, id: \.minutes) { opt in
+                    Button(action: {
+                        checkInIntervalMinutes = opt.minutes
+                    }) {
+                        HStack {
+                            Text(opt.label)
+                            if checkInIntervalMinutes == opt.minutes {
+                                Image(systemName: "checkmark")
+                            }
+                        }
+                    }
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Text("\(checkInIntervalMinutes) min")
+                        .font(.system(size: 14, weight: .bold))
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 11, weight: .bold))
+                }
+                .foregroundColor(PokerTheme.primaryGreen)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(PokerTheme.subCardBackground)
+                .cornerRadius(10)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10)
+                        .stroke(PokerTheme.cardBorder, lineWidth: 1)
+                )
             }
-            .pickerStyle(.segmented)
-            .frame(width: 170)
         }
         .padding(16)
     }
