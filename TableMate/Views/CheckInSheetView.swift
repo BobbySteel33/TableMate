@@ -7,6 +7,7 @@ public struct CheckInSheetView: View {
 
     @Bindable public var session: Session
     public var checkInNumber: Int
+    public var isIntervalCheckIn: Bool
 
     // Hand inputs
     @State private var vpip: Bool = true
@@ -14,7 +15,7 @@ public struct CheckInSheetView: View {
     @State private var selectedOutcome: HandOutcome? = nil
     @State private var isSplitPot: Bool = false
     @State private var handTag: String = ""
-    @State private var selectedMentalState: String = "Feeling Good"
+    @State private var selectedMentalState: String? = nil
     @State private var noHandsPlayedThisInterval: Bool = false
 
     private let mentalStates = [
@@ -22,9 +23,10 @@ public struct CheckInSheetView: View {
         "Bored / Restless", "Tilted / Frustrated", "Fatigued / Tired"
     ]
 
-    public init(session: Session, checkInNumber: Int) {
+    public init(session: Session, checkInNumber: Int, isIntervalCheckIn: Bool = true) {
         self.session = session
         self.checkInNumber = checkInNumber
+        self.isIntervalCheckIn = isIntervalCheckIn
     }
 
     private var currentTimeFormatted: String {
@@ -44,14 +46,19 @@ public struct CheckInSheetView: View {
                         // Header Bar
                         headerBar
 
-                        // Check-in Title & Subtitle (Matching Mockup 2)
+                        // Title & Subtitle
                         titleSection
 
-                        // Toggle if player folded every hand without entering pot
-                        noHandsToggle
+                        // If this is an interval check-in, mental state is the primary required question!
+                        if isIntervalCheckIn {
+                            mentalStateSection
 
-                        if !noHandsPlayedThisInterval {
-                            // Section: Hands since last check-in
+                            // Toggle if player folded every hand without entering pot
+                            noHandsToggle
+                        }
+
+                        if !isIntervalCheckIn || !noHandsPlayedThisInterval {
+                            // Section: Hands
                             handSection
 
                             // Outcome 2x2 Grid (Big tap targets)
@@ -61,10 +68,7 @@ public struct CheckInSheetView: View {
                             handTagSection
                         }
 
-                        // Mental State Section (Tap one)
-                        mentalStateSection
-
-                        // Save Check-in Button
+                        // Save Button
                         saveButton
 
                         // Footer Note
@@ -108,29 +112,31 @@ public struct CheckInSheetView: View {
         .padding(.vertical, 4)
     }
 
-    // MARK: - Title Section (Matching Mockup 2)
+    // MARK: - Title Section
     private var titleSection: some View {
         VStack(spacing: 8) {
-            Text("Check-in \(checkInNumber)")
+            Text(isIntervalCheckIn ? "Check-in \(checkInNumber)" : "Log Hand")
                 .font(.system(size: 34, weight: .heavy))
                 .foregroundColor(PokerTheme.textPrimary)
 
-            Text("\(currentTimeFormatted) • \(session.elapsedFormatted) in • \(session.game) Session")
+            Text(isIntervalCheckIn ? "\(currentTimeFormatted) • \(session.elapsedFormatted) in • \(session.game) Session" : "\(currentTimeFormatted) • \(session.venue) • \(session.game)")
                 .font(.system(size: 14, weight: .medium))
                 .foregroundColor(PokerTheme.textSecondary)
 
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(PokerTheme.primaryGreen)
-                    .frame(width: 7, height: 7)
-                Text("Live check-in • every \(session.checkInIntervalMinutes) min")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(PokerTheme.primaryGreen)
+            if isIntervalCheckIn {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(PokerTheme.primaryGreen)
+                        .frame(width: 7, height: 7)
+                    Text("Live check-in • every \(session.checkInIntervalMinutes) min")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(PokerTheme.primaryGreen)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 4)
+                .background(PokerTheme.primaryGreen.opacity(0.12))
+                .cornerRadius(12)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 4)
-            .background(PokerTheme.primaryGreen.opacity(0.12))
-            .cornerRadius(12)
         }
     }
 
@@ -413,14 +419,23 @@ public struct CheckInSheetView: View {
         }
     }
 
-    // MARK: - Mental State Section (Matching Mockup 2)
+    // MARK: - Mental State Section
     private var mentalStateSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Mental state")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundColor(PokerTheme.textPrimary)
-                Text("How are you feeling right now? Tap to select.")
+            VStack(alignment: .leading, spacing: 3) {
+                HStack {
+                    Text("How are you feeling right now?")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundColor(PokerTheme.textPrimary)
+
+                    if selectedMentalState == nil {
+                        Text("• Required")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(PokerTheme.winGold)
+                    }
+                }
+
+                Text("Tap your current mental state to check in:")
                     .font(.system(size: 12))
                     .foregroundColor(PokerTheme.textSecondary)
             }
@@ -451,52 +466,91 @@ public struct CheckInSheetView: View {
         return Button(action: {
             selectedMentalState = title
         }) {
-            Text(title)
-                .font(.system(size: 11, weight: .bold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity)
-                .frame(height: 42)
-                .background(
-                    isSelected ? (isPositive ? PokerTheme.primaryGreen : PokerTheme.lossRed.opacity(0.8)) : PokerTheme.subCardBackground
-                )
-                .foregroundColor(isSelected ? (isPositive ? .black : .white) : PokerTheme.textSecondary)
-                .cornerRadius(12)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12)
-                        .stroke(isSelected ? Color.white.opacity(0.4) : PokerTheme.cardBorder, lineWidth: 1)
-                )
+            HStack(spacing: 4) {
+                if isSelected {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 11, weight: .bold))
+                }
+                Text(title)
+                    .font(.system(size: 11, weight: .bold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 42)
+            .background(
+                isSelected ? (isPositive ? PokerTheme.primaryGreen : PokerTheme.lossRed.opacity(0.85)) : PokerTheme.subCardBackground
+            )
+            .foregroundColor(isSelected ? (isPositive ? .black : .white) : PokerTheme.textSecondary)
+            .cornerRadius(12)
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(isSelected ? Color.white.opacity(0.6) : PokerTheme.cardBorder, lineWidth: isSelected ? 1.5 : 1)
+            )
         }
     }
 
     // MARK: - Save Button
     private var saveButton: some View {
-        Button(action: {
+        let isDisabled: Bool = {
+            if isIntervalCheckIn {
+                return selectedMentalState == nil
+            } else {
+                return selectedOutcome == nil && handTag.trimmingCharacters(in: .whitespaces).isEmpty
+            }
+        }()
+
+        return Button(action: {
             saveCheckIn()
         }) {
             HStack(spacing: 8) {
-                Image(systemName: "checkmark.circle.fill")
+                Image(systemName: isDisabled ? "circle" : "checkmark.circle.fill")
                     .font(.system(size: 18, weight: .bold))
-                Text("Save Check-in")
+                Text(isIntervalCheckIn ? (selectedMentalState == nil ? "Select Mental State Above" : "Save Check-in") : "Save Hand")
                     .font(.system(size: 17, weight: .heavy))
             }
-            .foregroundColor(.black)
+            .foregroundColor(isDisabled ? PokerTheme.textMuted : .black)
             .frame(maxWidth: .infinity)
             .frame(height: 56)
-            .background(PokerTheme.primaryGreen)
+            .background(isDisabled ? PokerTheme.subCardBackground : PokerTheme.primaryGreen)
             .cornerRadius(16)
-            .shadow(color: PokerTheme.primaryGreen.opacity(0.35), radius: 8, x: 0, y: 4)
+            .shadow(color: isDisabled ? Color.clear : PokerTheme.primaryGreen.opacity(0.35), radius: 8, x: 0, y: 4)
         }
+        .disabled(isDisabled)
         .padding(.top, 4)
     }
 
     private func saveCheckIn() {
+        if !isIntervalCheckIn {
+            // Pure hand logging between intervals: no check-in, no mental state!
+            let trimmed = handTag.trimmingCharacters(in: .whitespaces)
+            let finalTag = trimmed.isEmpty ? "Hand #\(session.hands.count + 1)" : trimmed
+            let hand = Hand(
+                sessionId: session.id,
+                tag: isSplitPot ? "Split pot — \(finalTag)" : finalTag,
+                vpip: vpip,
+                pfr: pfr,
+                outcome: isSplitPot ? nil : selectedOutcome,
+                isSplit: isSplitPot,
+                createdAt: Date()
+            )
+            hand.session = session
+            modelContext.insert(hand)
+            session.hands.append(hand)
+            try? modelContext.save()
+            dismiss()
+            return
+        }
+
+        // Interval Check-In Mode (Requires player's chosen mental state)
+        guard let mentalState = selectedMentalState else { return }
+
         let checkIn = CheckIn(
             sessionId: session.id,
             number: checkInNumber,
             scheduledAt: Date(),
             answeredAt: Date(),
-            mentalState: selectedMentalState
+            mentalState: mentalState
         )
         checkIn.session = session
         modelContext.insert(checkIn)

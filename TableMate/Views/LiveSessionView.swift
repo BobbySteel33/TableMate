@@ -6,7 +6,6 @@ public struct PendingHandMessage: Identifiable {
     public let id = UUID()
     public var tag: String
     public var selectedOutcome: HandOutcome?
-    public var selectedMentalState: String?
 }
 
 public struct LiveSessionView: View {
@@ -18,12 +17,14 @@ public struct LiveSessionView: View {
     @AppStorage("app_theme") private var currentThemeRaw: String = AppTheme.pokerFelt.rawValue
 
     @State private var showingCheckInSheet = false
+    @State private var isCheckInSheetIntervalMode: Bool = true
     @State private var showingEndSessionSheet = false
     @State private var activeCheckInNumber: Int = 1
     @State private var currentDate = Date()
     @State private var timerSubscription: Cancellable?
     @State private var chatDraftText: String = ""
     @State private var pendingHandMessage: PendingHandMessage? = nil
+    @State private var pendingIntervalCheckInNumber: Int? = nil
 
     @ObservedObject private var notificationManager = NotificationManager.shared
 
@@ -63,7 +64,8 @@ public struct LiveSessionView: View {
             .sheet(isPresented: $showingCheckInSheet) {
                 CheckInSheetView(
                     session: session,
-                    checkInNumber: activeCheckInNumber
+                    checkInNumber: activeCheckInNumber,
+                    isIntervalCheckIn: isCheckInSheetIntervalMode
                 )
             }
             .sheet(isPresented: $showingEndSessionSheet) {
@@ -80,10 +82,18 @@ public struct LiveSessionView: View {
                         self.currentDate = newDate
                     }
 
+                // If opened from notification tap, delay slightly to let view presentation finish
                 if let num = notificationManager.pendingCheckInNumberToOpen {
-                    self.activeCheckInNumber = num
-                    self.showingCheckInSheet = true
-                    notificationManager.pendingCheckInNumberToOpen = nil
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                        self.activeCheckInNumber = num
+                        if self.currentTheme == .iMessage {
+                            self.pendingIntervalCheckInNumber = num
+                        } else {
+                            self.isCheckInSheetIntervalMode = true
+                            self.showingCheckInSheet = true
+                        }
+                        self.notificationManager.pendingCheckInNumberToOpen = nil
+                    }
                 }
             }
             .onDisappear {
@@ -92,9 +102,16 @@ public struct LiveSessionView: View {
             }
             .onChange(of: notificationManager.pendingCheckInNumberToOpen) { _, newNum in
                 if let num = newNum {
-                    self.activeCheckInNumber = num
-                    self.showingCheckInSheet = true
-                    notificationManager.pendingCheckInNumberToOpen = nil
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                        self.activeCheckInNumber = num
+                        if self.currentTheme == .iMessage {
+                            self.pendingIntervalCheckInNumber = num
+                        } else {
+                            self.isCheckInSheetIntervalMode = true
+                            self.showingCheckInSheet = true
+                        }
+                        self.notificationManager.pendingCheckInNumberToOpen = nil
+                    }
                 }
             }
         }
@@ -161,7 +178,7 @@ public struct LiveSessionView: View {
             themeMenuButton
 
             Button(action: {
-                self.activeCheckInNumber = session.completedCheckInsCount + 1
+                self.isCheckInSheetIntervalMode = false
                 self.showingCheckInSheet = true
             }) {
                 HStack(spacing: 4) {
@@ -242,21 +259,27 @@ public struct LiveSessionView: View {
 
                             // Active pending hand conversation in progress
                             if let pending = pendingHandMessage {
-                                // User's outgoing bubble
                                 iMessageOutgoingBubble(text: pending.tag, timestamp: "Just now")
                                     .id("pending_user_bubble")
 
-                                // Bot's incoming question with checkable boxes
                                 iMessageQuestionBubble(pending: pending)
                                     .id("pending_bot_bubble")
                             }
 
-                            // Scheduled check-in prompt if active
-                            if session.status == .active && pendingHandMessage == nil {
-                                iMessageIncomingBubble(
-                                    text: "Check-in #\(session.completedCheckInsCount + 1): \(nextCheckInRemainingFormatted)\nType a hand tag below to record, or type 'None'.",
-                                    timestamp: "Now"
-                                )
+                            // Active pending interval check-in prompt (asks for mental state)
+                            if let checkInNum = pendingIntervalCheckInNumber {
+                                iMessageIntervalCheckInBubble(number: checkInNum)
+                                    .id("pending_checkin_bubble")
+                            } else if session.status == .active && pendingHandMessage == nil {
+                                Button(action: {
+                                    self.pendingIntervalCheckInNumber = session.completedCheckInsCount + 1
+                                }) {
+                                    iMessageIncomingBubble(
+                                        text: "🔔 Check-in #\(session.completedCheckInsCount + 1) (\(nextCheckInRemainingFormatted))\nTap here to record mental state, or type a hand below.",
+                                        timestamp: "Interval"
+                                    )
+                                }
+                                .buttonStyle(.plain)
                                 .id("latest_checkin_prompt")
                             } else if session.status == .paused {
                                 iMessageIncomingBubble(
@@ -383,7 +406,7 @@ public struct LiveSessionView: View {
         }
     }
 
-    // Interactive Question Bubble (where user clicks off options inside the chat!)
+    // Interactive Question Bubble (asks only for outcome of hand, NO mental state!)
     private func iMessageQuestionBubble(pending: PendingHandMessage) -> some View {
         HStack(alignment: .bottom, spacing: 6) {
             VStack(alignment: .leading, spacing: 10) {
@@ -397,28 +420,6 @@ public struct LiveSessionView: View {
                     outcomeCheckboxRow(title: "Lost", outcome: .lost, pending: pending)
                     outcomeCheckboxRow(title: "Whiffed", outcome: .whiffed, pending: pending)
                     outcomeCheckboxRow(title: "Won preflop", outcome: .wonPreflop, pending: pending)
-                }
-
-                // Mental state quick row if outcome is chosen
-                if pending.selectedOutcome != nil {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Mental state:")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(Color(white: 0.7))
-
-                        HStack(spacing: 6) {
-                            ForEach(["Sharp", "Calm", "Tilted", "Tired"], id: \.self) { state in
-                                Button(action: {
-                                    finalizeConversationalHand(mentalState: state)
-                                }) {
-                                    Text("[\(state)]")
-                                        .font(.system(size: 12, weight: .bold))
-                                        .foregroundColor(PokerTheme.iMessageBlue)
-                                }
-                            }
-                        }
-                    }
-                    .padding(.top, 4)
                 }
             }
             .padding(14)
@@ -435,11 +436,9 @@ public struct LiveSessionView: View {
             var updated = pending
             updated.selectedOutcome = outcome
             self.pendingHandMessage = updated
-            // Auto finalize if user wants fast 1-tap logging
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                if self.pendingHandMessage?.selectedMentalState == nil {
-                    self.finalizeConversationalHand(mentalState: "Steady")
-                }
+            // Instantly finalize hand: save outcome and tag, NO mental state!
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                self.finalizeConversationalHand(outcome: outcome)
             }
         }) {
             HStack(spacing: 8) {
@@ -458,8 +457,8 @@ public struct LiveSessionView: View {
         .buttonStyle(.plain)
     }
 
-    private func finalizeConversationalHand(mentalState: String) {
-        guard let pending = pendingHandMessage, let outcome = pending.selectedOutcome else { return }
+    private func finalizeConversationalHand(outcome: HandOutcome) {
+        guard let pending = pendingHandMessage else { return }
 
         let hand = Hand(
             sessionId: session.id,
@@ -472,10 +471,78 @@ public struct LiveSessionView: View {
         hand.session = session
         modelContext.insert(hand)
         session.hands.append(hand)
+        try? modelContext.save()
 
+        self.pendingHandMessage = nil
+    }
+
+    // Interval Check-in Bubble (Mental state question at the scheduled interval)
+    private func iMessageIntervalCheckInBubble(number: Int) -> some View {
+        HStack(alignment: .bottom, spacing: 6) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 6) {
+                    Image(systemName: "bell.badge.fill")
+                        .foregroundColor(PokerTheme.primaryGreen)
+                    Text("Check-in #\(number)")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundColor(.white)
+                }
+
+                Text("How are you feeling right now? Tap to record mental state:")
+                    .font(.system(size: 13))
+                    .foregroundColor(Color(white: 0.85))
+
+                let states1 = ["Feeling Good", "Focused", "Calm"]
+                let states2 = ["Bored", "Tilted", "Fatigued"]
+
+                VStack(spacing: 6) {
+                    HStack(spacing: 6) {
+                        ForEach(states1, id: \.self) { state in
+                            Button(action: {
+                                recordIntervalCheckIn(number: number, mentalState: state)
+                            }) {
+                                Text(state)
+                                    .font(.system(size: 12, weight: .bold))
+                                    .foregroundColor(.black)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 7)
+                                    .frame(maxWidth: .infinity)
+                                    .background(PokerTheme.primaryGreen)
+                                    .cornerRadius(10)
+                            }
+                        }
+                    }
+
+                    HStack(spacing: 6) {
+                        ForEach(states2, id: \.self) { state in
+                            Button(action: {
+                                recordIntervalCheckIn(number: number, mentalState: state)
+                            }) {
+                                Text(state)
+                                    .font(.system(size: 12, weight: .bold))
+                                    .foregroundColor(.white)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 7)
+                                    .frame(maxWidth: .infinity)
+                                    .background(PokerTheme.lossRed.opacity(0.85))
+                                    .cornerRadius(10)
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(14)
+            .background(PokerTheme.iMessageIncoming)
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+
+            Spacer()
+        }
+    }
+
+    private func recordIntervalCheckIn(number: Int, mentalState: String) {
         let checkIn = CheckIn(
             sessionId: session.id,
-            number: session.completedCheckInsCount + 1,
+            number: number,
             scheduledAt: Date(),
             answeredAt: Date(),
             mentalState: mentalState
@@ -483,9 +550,8 @@ public struct LiveSessionView: View {
         checkIn.session = session
         modelContext.insert(checkIn)
         session.checkIns.append(checkIn)
-
         try? modelContext.save()
-        self.pendingHandMessage = nil
+        self.pendingIntervalCheckInNumber = nil
     }
 
     // Authentic iMessage text field without floating preset buttons
@@ -547,24 +613,13 @@ public struct LiveSessionView: View {
         } else if lower == "end" || lower == "cashout" || lower == "done" {
             showingEndSessionSheet = true
             return
-        } else if lower == "none" || lower == "no hands" || lower == "folded" {
-            // Log empty check-in
-            let checkIn = CheckIn(
-                sessionId: session.id,
-                number: session.completedCheckInsCount + 1,
-                scheduledAt: Date(),
-                answeredAt: Date(),
-                mentalState: "Patient"
-            )
-            checkIn.session = session
-            modelContext.insert(checkIn)
-            session.checkIns.append(checkIn)
-            try? modelContext.save()
+        } else if lower == "checkin" || lower == "check in" || lower == "check-in" || lower == "mental" {
+            self.pendingIntervalCheckInNumber = session.completedCheckInsCount + 1
             return
         }
 
-        // Start interactive conversational question for this hand
-        self.pendingHandMessage = PendingHandMessage(tag: text, selectedOutcome: nil, selectedMentalState: nil)
+        // Start interactive conversational question for this hand (outcome only)
+        self.pendingHandMessage = PendingHandMessage(tag: text, selectedOutcome: nil)
     }
 
     // MARK: - THEME 3: STEALTH APPLE NOTES VIEW
@@ -689,7 +744,7 @@ public struct LiveSessionView: View {
             Spacer()
 
             Button(action: {
-                self.activeCheckInNumber = session.completedCheckInsCount + 1
+                self.isCheckInSheetIntervalMode = false
                 self.showingCheckInSheet = true
             }) {
                 HStack(spacing: 6) {

@@ -117,6 +117,14 @@ public struct HomeView: View {
                 // Seed initial preview data if first launch
                 SampleData.seed(into: modelContext)
             }
+            .onChange(of: notificationManager.pendingCheckInNumberToOpen) { _, newNum in
+                guard newNum != nil else { return }
+                if activeLiveSession == nil {
+                    if let live = sessions.first(where: { $0.status == .active || $0.status == .paused }) {
+                        activeLiveSession = live
+                    }
+                }
+            }
         }
     }
 

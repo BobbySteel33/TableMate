@@ -161,24 +161,27 @@ public final class NotificationManager: NSObject, ObservableObject, UNUserNotifi
     // Present notification while app is in foreground
     nonisolated public func userNotificationCenter(
         _ center: UNUserNotificationCenter,
-        willPresent notification: UNNotification
-    ) async -> UNNotificationPresentationOptions {
-        return [.banner, .sound, .badge]
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        completionHandler([.banner, .sound, .badge])
     }
 
     // Handle user tap on notification (from banner, lock screen, or notification center)
     nonisolated public func userNotificationCenter(
         _ center: UNUserNotificationCenter,
-        didReceive response: UNNotificationResponse
-    ) async {
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
         let userInfo = response.notification.request.content.userInfo
         let checkInNum = userInfo[Self.notificationCheckInNumberKey] as? Int
         let sessionIdStr = userInfo[Self.notificationSessionIdKey] as? String
         let sessionId = sessionIdStr.flatMap { UUID(uuidString: $0) }
 
-        await MainActor.run {
+        DispatchQueue.main.async {
             self.pendingCheckInNumberToOpen = checkInNum
             self.pendingCheckInIdToOpen = sessionId
+            completionHandler()
         }
     }
 }
