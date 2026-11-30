@@ -1,1 +1,994 @@
-<h1>Table Mate Web Suite</h1>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Table Mate Web Suite & Hand Analyzer</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@700&family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap');
+    body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; }
+    .serif-brand { font-family: 'Cinzel', Georgia, serif; }
+    .mono { font-family: 'JetBrains Mono', monospace; }
+    
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #07150c; }
+    ::-webkit-scrollbar-thumb { background: #164026; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #22c55e; }
+
+    .range-cell {
+      aspect-ratio: 1;
+      font-size: 9px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 2px;
+      cursor: pointer;
+      user-select: none;
+      transition: all 0.1s ease;
+    }
+    .range-cell:hover {
+      transform: scale(1.15);
+      z-index: 20;
+      filter: brightness(1.25);
+    }
+  </style>
+</head>
+<body class="bg-[#050f08] text-gray-100 min-h-screen flex flex-col antialiased selection:bg-emerald-600 selection:text-white">
+
+  <!-- TOP APP BAR -->
+  <header class="bg-[#0b1f13] border-b border-[#184227] px-6 py-3 flex items-center justify-between sticky top-0 z-40 shadow-xl">
+    <div class="flex items-center gap-4">
+      <div class="w-9 h-9 rounded-full bg-gradient-to-br from-emerald-400 to-emerald-700 flex items-center justify-center font-bold text-black border-2 border-emerald-300 shadow">
+        TM
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="serif-brand text-lg font-bold tracking-wider text-white">TABLE MATE</span>
+          <span class="text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wide bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">Web Suite</span>
+        </div>
+        <p class="text-xs text-gray-400">Live Poker Session Tracker & Hand Database</p>
+      </div>
+    </div>
+
+    <!-- TIER SWITCHER & ACTIONS -->
+    <div class="flex items-center gap-4">
+      <!-- Tier Toggle Control -->
+      <div class="flex items-center bg-[#07150c] p-1 rounded-xl border border-[#1b432a]">
+        <button id="tier-base-btn" onclick="setTier('base')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all bg-emerald-600 text-black shadow">
+          App Included (Base)
+        </button>
+        <button id="tier-pro-btn" onclick="setTier('pro')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all text-gray-400 hover:text-white flex items-center gap-1.5">
+          <span>Pro Analyzer Tier</span>
+          <span class="text-[9px] bg-amber-500/20 text-amber-300 px-1.5 py-0.2 rounded border border-amber-500/40">PRO</span>
+        </button>
+      </div>
+
+      <div class="h-6 w-px bg-[#184227]"></div>
+
+      <!-- Cloud Sync Status / Connect Button -->
+      <button onclick="openSupabaseModal()" id="cloud-sync-btn" class="flex items-center gap-2 text-xs text-gray-200 bg-[#0e2718] hover:bg-[#163f27] px-3 py-1.5 rounded-lg border border-[#1d4c2d] transition shadow cursor-pointer">
+        <span id="cloud-sync-dot" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span id="cloud-sync-text">Supabase Synced</span>
+      </button>
+
+      <!-- User Avatar -->
+      <div class="w-8 h-8 rounded-full bg-[#163823] border border-[#235836] flex items-center justify-center text-xs font-bold text-emerald-400">
+        TM
+      </div>
+    </div>
+  </header>
+
+  <div class="flex flex-1 min-h-[calc(100vh-61px)]">
+    <!-- LEFT SIDEBAR NAVIGATION (Matching Screenshots) -->
+    <aside class="w-64 bg-[#08170d] border-r border-[#153a22] flex flex-col justify-between p-4 shrink-0">
+      <div class="space-y-6">
+        <!-- Quick Action Buttons -->
+        <div class="space-y-2">
+          <button onclick="switchView('sessions')" class="w-full bg-emerald-500 hover:bg-emerald-400 text-black font-extrabold text-xs py-2.5 px-3 rounded-xl flex items-center justify-center gap-2 shadow-md transition">
+            <span class="w-2 h-2 rounded-full bg-black"></span>
+            View Live Sessions
+          </button>
+          <button onclick="switchView('hands')" class="w-full bg-[#122e1d] hover:bg-[#183d26] text-gray-200 border border-[#214f31] font-semibold text-xs py-2 px-3 rounded-xl flex items-center justify-center gap-2 transition">
+            <span>+</span> Log Hand Details
+          </button>
+        </div>
+
+        <!-- Pinned Section -->
+        <div>
+          <p class="text-[10px] font-black uppercase tracking-wider text-gray-500 px-3 mb-2">Pinned</p>
+          <nav class="space-y-1">
+            <button onclick="switchView('charts')" id="nav-charts" class="nav-btn w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-semibold text-gray-300 hover:bg-[#112d1b] hover:text-white transition">
+              <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z"/></svg>
+              Charts
+            </button>
+            <button onclick="switchView('sessions')" id="nav-sessions" class="nav-btn w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-semibold text-gray-300 hover:bg-[#112d1b] hover:text-white transition">
+              <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              Sessions
+            </button>
+            <button onclick="switchView('bankroll')" id="nav-bankroll" class="nav-btn w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-semibold text-gray-300 hover:bg-[#112d1b] hover:text-white transition">
+              <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
+              Bankroll
+            </button>
+          </nav>
+        </div>
+
+        <!-- Track Section -->
+        <div>
+          <p class="text-[10px] font-black uppercase tracking-wider text-gray-500 px-3 mb-2">Track</p>
+          <nav class="space-y-1">
+            <button onclick="switchView('dashboard')" id="nav-dashboard" class="nav-btn w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-semibold bg-[#133621] text-emerald-300 border border-[#1f5634] transition">
+              <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>
+              Dashboard
+            </button>
+            <button onclick="switchView('hands')" id="nav-hands" class="nav-btn w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-semibold text-gray-300 hover:bg-[#112d1b] hover:text-white transition">
+              <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+              Hands Database
+            </button>
+            <button onclick="switchView('locations')" id="nav-locations" class="nav-btn w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-semibold text-gray-300 hover:bg-[#112d1b] hover:text-white transition">
+              <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+              Locations / Venues
+            </button>
+          </nav>
+        </div>
+
+        <!-- Analyse Section (Pro Features) -->
+        <div>
+          <div class="flex items-center justify-between px-3 mb-2">
+            <p class="text-[10px] font-black uppercase tracking-wider text-gray-500">Analyse</p>
+            <span class="text-[9px] bg-amber-500/20 text-amber-300 px-1.5 py-0.2 rounded border border-amber-500/30 font-bold">PRO SUITE</span>
+          </div>
+          <nav class="space-y-1">
+            <button onclick="handleProNav('hand-analysis')" id="nav-analysis" class="nav-btn w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold text-gray-300 hover:bg-[#112d1b] hover:text-white transition">
+              <div class="flex items-center gap-3">
+                <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+                <span>Range & Equity Analyzer</span>
+              </div>
+              <span class="text-[9px] text-amber-400 font-bold">★</span>
+            </button>
+            <button onclick="handleProNav('hand-insights')" id="nav-insights" class="nav-btn w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold text-gray-300 hover:bg-[#112d1b] hover:text-white transition">
+              <div class="flex items-center gap-3">
+                <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                <span>Position Leak Finder</span>
+              </div>
+              <span class="text-[9px] text-amber-400 font-bold">★</span>
+            </button>
+          </nav>
+        </div>
+      </div>
+
+      <!-- Bankroll Quick Badge -->
+      <div class="p-3 bg-[#0d2616] rounded-xl border border-[#1b4c2b]">
+        <div class="flex justify-between items-center text-[11px] text-gray-400 mb-1">
+          <span>Active Bankroll</span>
+          <span class="text-emerald-400 font-bold">Default</span>
+        </div>
+        <p class="text-xl font-black text-white mono" id="side-bankroll-display">+$2,167.00</p>
+        <div class="mt-2 text-[10px] text-gray-400 flex justify-between">
+          <span>Goal: Move to 2/5</span>
+          <span class="text-amber-400 font-bold">72%</span>
+        </div>
+        <div class="w-full bg-[#07170c] h-1.5 rounded-full mt-1 overflow-hidden">
+          <div class="bg-gradient-to-r from-emerald-500 to-amber-400 h-full w-[72%]"></div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- MAIN CONTENT AREA -->
+    <main class="flex-1 overflow-y-auto bg-gradient-to-b from-[#06140a] to-[#040c06] p-6">
+
+      <!-- ================= VIEW 1: DASHBOARD (Matching Screenshot 5.03.23) ================= -->
+      <div id="view-dashboard" class="space-y-6">
+        <!-- Top Stats Row -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <!-- Main Earnings Graph Card -->
+          <div class="lg:col-span-2 bg-[#0c2214] border border-[#184226] rounded-2xl p-6 shadow-xl">
+            <div class="flex justify-between items-start mb-4">
+              <div>
+                <span class="text-xs font-semibold text-gray-400">Earnings over time · All time</span>
+                <h2 id="stat-total-profit" class="text-3xl font-extrabold text-emerald-400 mono mt-0.5">+$2,167.00</h2>
+                <p id="stat-sub-text" class="text-xs text-gray-400">across 17 sessions · 68 hours played</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="text-xs text-gray-400 bg-[#07170d] px-2.5 py-1 rounded-lg border border-[#184226]">All limits</span>
+              </div>
+            </div>
+
+            <!-- Stylized SVG Profit Line Chart -->
+            <div class="h-48 w-full relative pt-4">
+              <svg class="w-full h-full overflow-visible" viewBox="0 0 700 160">
+                <defs>
+                  <linearGradient id="profitGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" stop-color="#22c55e" stop-opacity="0.3"/>
+                    <stop offset="100%" stop-color="#22c55e" stop-opacity="0.0"/>
+                  </linearGradient>
+                </defs>
+                <line x1="0" y1="120" x2="700" y2="120" stroke="#163821" stroke-dasharray="4" stroke-width="1.5"/>
+                <path d="M 0,120 Q 70,115 130,95 T 250,75 T 370,85 T 460,55 T 570,30 T 650,20 L 690,12 L 690,120 Z" fill="url(#profitGrad)"/>
+                <path d="M 0,120 Q 70,115 130,95 T 250,75 T 370,85 T 460,55 T 570,30 T 650,20 L 690,12" fill="none" stroke="#22c55e" stroke-width="3" stroke-linecap="round"/>
+                <circle cx="690" cy="12" r="5" fill="#22c55e" stroke="#0c2214" stroke-width="2"/>
+              </svg>
+              <div class="flex justify-between text-[10px] text-gray-500 font-medium mt-2">
+                <span>Oct '26</span><span>Nov '26</span><span>Dec '26</span>
+              </div>
+            </div>
+
+            <!-- 6 Key Metrics Strip -->
+            <div class="grid grid-cols-2 md:grid-cols-6 gap-3 mt-6 pt-4 border-t border-[#163822]">
+              <div>
+                <p class="text-[10px] text-gray-400 font-semibold uppercase">Win Rate</p>
+                <p id="stat-win-rate" class="text-base font-extrabold text-emerald-400 mono">+$31.87/hr</p>
+              </div>
+              <div>
+                <p class="text-[10px] text-gray-400 font-semibold uppercase">Sessions</p>
+                <p id="stat-total-sessions" class="text-base font-extrabold text-white mono">17</p>
+              </div>
+              <div>
+                <p class="text-[10px] text-gray-400 font-semibold uppercase">Hours</p>
+                <p id="stat-total-hours" class="text-base font-extrabold text-white mono">68h</p>
+              </div>
+              <div>
+                <p class="text-[10px] text-gray-400 font-semibold uppercase">Win %</p>
+                <p class="text-base font-extrabold text-emerald-400 mono">76%</p>
+              </div>
+              <div>
+                <p class="text-[10px] text-gray-400 font-semibold uppercase">Avg Session</p>
+                <p class="text-base font-extrabold text-white mono">4h 00m</p>
+              </div>
+              <div>
+                <p class="text-[10px] text-gray-400 font-semibold uppercase">Avg Result</p>
+                <p class="text-base font-extrabold text-emerald-400 mono">+$127</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Column Cards: Up Next, Latest Session, Player Reads -->
+          <div class="space-y-4">
+            <!-- Up next card -->
+            <div class="bg-[#0c2214] border border-[#184226] rounded-2xl p-5 shadow-xl">
+              <div class="flex justify-between items-center mb-3">
+                <span class="text-xs font-bold text-gray-300">Up next</span>
+                <span class="text-[10px] text-emerald-400 font-semibold cursor-pointer">Plan</span>
+              </div>
+              <div class="space-y-3">
+                <div class="flex items-center justify-between text-xs p-2 bg-[#08180d] rounded-xl border border-[#183f25]">
+                  <span class="text-gray-300 font-medium">Session Goal ($5,000)</span>
+                  <span class="text-emerald-400 font-bold mono">43%</span>
+                </div>
+                <div class="flex items-center justify-between text-xs p-2 bg-[#08180d] rounded-xl border border-[#183f25]">
+                  <span class="text-gray-300 font-medium">Top Venue</span>
+                  <span class="text-emerald-400 font-bold">Isle Casino (+$515)</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Last session card -->
+            <div class="bg-[#0c2214] border border-[#184226] rounded-2xl p-5 shadow-xl">
+              <div class="flex justify-between items-start mb-2">
+                <div>
+                  <span class="text-xs font-bold text-white">Latest Session</span>
+                  <p class="text-[10px] text-gray-400">PBKC · $1/$2 NLH</p>
+                </div>
+                <span class="text-base font-extrabold text-emerald-400 mono">+$60.00</span>
+              </div>
+              <p class="text-xs text-gray-300 italic">"Solid 4 hour session at Palm Beach Kennel Club. Finished up $60."</p>
+            </div>
+
+            <!-- Player Reads -->
+            <div class="bg-[#0c2214] border border-[#184226] rounded-2xl p-5 shadow-xl">
+              <span class="text-xs font-bold text-white mb-2 block">Opponent Reads</span>
+              <div class="space-y-2 text-xs">
+                <div class="p-2 bg-[#08180d] rounded-lg border border-[#183f25]">
+                  <span class="font-bold text-white">Ron from the Pit</span>
+                  <p class="text-[11px] text-gray-400">Aggressive preflop caller, slow plays monster sets on dry boards.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- By stakes section -->
+        <div class="bg-[#0c2214] border border-[#184226] rounded-2xl p-6 shadow-xl">
+          <h3 class="text-sm font-bold text-white mb-3">Performance By Stakes</h3>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="p-3 bg-[#08180d] rounded-xl border border-[#163a22] flex justify-between items-center">
+              <div>
+                <span class="font-black text-white text-xs">$1 / $2 No Limit Hold'em</span>
+                <p class="text-[10px] text-gray-400">16 sessions recorded</p>
+              </div>
+              <span class="text-emerald-400 font-bold mono text-sm">+$1,717.00</span>
+            </div>
+            <div class="p-3 bg-[#08180d] rounded-xl border border-[#163a22] flex justify-between items-center">
+              <div>
+                <span class="font-black text-white text-xs">$2 / $5 No Limit Hold'em</span>
+                <p class="text-[10px] text-gray-400">1 session (Bellagio)</p>
+              </div>
+              <span class="text-emerald-400 font-bold mono text-sm">+$450.00</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= VIEW 2: SESSIONS LEDGER (Matching Screenshot 5.02.55) ================= -->
+      <div id="view-sessions" class="hidden space-y-6">
+        <div class="flex justify-between items-center">
+          <div>
+            <h2 class="text-2xl font-bold text-white">Sessions History</h2>
+            <p class="text-xs text-gray-400" id="sessions-sub-count">17 total sessions · 68 hours recorded</p>
+          </div>
+        </div>
+
+        <!-- Sessions Table -->
+        <div class="bg-[#0c2214] border border-[#184226] rounded-2xl overflow-hidden shadow-xl">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-[#07170c] text-gray-400 uppercase text-[10px] tracking-wider border-b border-[#184226]">
+              <tr>
+                <th class="py-3 px-4">Date & Time</th>
+                <th class="py-3 px-3">Length</th>
+                <th class="py-3 px-4">Game & Venue</th>
+                <th class="py-3 px-3">Stakes</th>
+                <th class="py-3 px-4 text-right">Net Return</th>
+                <th class="py-3 px-4 text-right">Win Rate</th>
+                <th class="py-3 px-4 text-center">Result Scale</th>
+              </tr>
+            </thead>
+            <tbody id="sessions-tbody" class="divide-y divide-[#153a21] text-gray-300">
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- ================= VIEW 3: CHARTS (Matching Screenshot 5.02.38) ================= -->
+      <div id="view-charts" class="hidden space-y-6">
+        <div class="bg-[#0c2214] border border-[#184226] rounded-2xl p-6 shadow-xl">
+          <h2 class="text-xl font-bold text-white mb-1">Returns Over Time</h2>
+          <p class="text-xs text-gray-400 mb-4">Cumulative bankroll trajectory</p>
+          <div class="h-64 w-full pt-4">
+            <svg class="w-full h-full overflow-visible" viewBox="0 0 700 200">
+              <line x1="0" y1="160" x2="700" y2="160" stroke="#163821" stroke-dasharray="4" stroke-width="1.5"/>
+              <path d="M 0,160 Q 90,145 180,130 T 360,110 T 480,75 T 600,45 L 690,20 L 690,160 Z" fill="url(#profitGrad)"/>
+              <path d="M 0,160 Q 90,145 180,130 T 360,110 T 480,75 T 600,45 L 690,20" fill="none" stroke="#22c55e" stroke-width="3" stroke-linecap="round"/>
+              <circle cx="690" cy="20" r="5" fill="#22c55e" stroke="#0c2214" stroke-width="2"/>
+            </svg>
+          </div>
+        </div>
+
+        <!-- Results by Month Bar Chart -->
+        <div class="bg-[#0c2214] border border-[#184226] rounded-2xl p-6 shadow-xl">
+          <h3 class="text-sm font-bold text-white mb-2">Results by Month</h3>
+          <div class="grid grid-cols-4 gap-4 pt-4">
+            <div class="text-center p-3 bg-[#08180d] rounded-xl border border-[#153b21]">
+              <span class="text-xs text-gray-400">Oct '26</span>
+              <div class="h-24 flex items-end justify-center my-2">
+                <div class="bg-emerald-500 w-8 h-[55%] rounded-t-lg"></div>
+              </div>
+              <span class="text-xs font-bold text-emerald-400 mono">+$480</span>
+            </div>
+            <div class="text-center p-3 bg-[#08180d] rounded-xl border border-[#153b21]">
+              <span class="text-xs text-gray-400">Nov '26</span>
+              <div class="h-24 flex items-end justify-center my-2">
+                <div class="bg-emerald-500 w-8 h-[90%] rounded-t-lg"></div>
+              </div>
+              <span class="text-xs font-bold text-emerald-400 mono">+$1,687</span>
+            </div>
+            <div class="text-center p-3 bg-[#08180d] rounded-xl border border-[#153b21]">
+              <span class="text-xs text-gray-400">Dec '26</span>
+              <div class="h-24 flex items-end justify-center my-2">
+                <div class="bg-emerald-500/30 w-8 h-[20%] rounded-t-lg"></div>
+              </div>
+              <span class="text-xs font-bold text-gray-400 mono">Tracking</span>
+            </div>
+            <div class="text-center p-3 bg-[#08180d] rounded-xl border border-[#153b21]">
+              <span class="text-xs text-gray-400">All-Time</span>
+              <div class="h-24 flex items-end justify-center my-2">
+                <div class="bg-gradient-to-t from-emerald-500 to-emerald-400 w-8 h-[100%] rounded-t-lg shadow-lg"></div>
+              </div>
+              <span class="text-xs font-extrabold text-emerald-300 mono">+$2,167</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= VIEW 4: BANKROLL (Matching Screenshot 5.03.06) ================= -->
+      <div id="view-bankroll" class="hidden space-y-6">
+        <div class="bg-[#0c2214] border border-[#184226] rounded-2xl p-6 shadow-xl">
+          <div class="flex justify-between items-center mb-6">
+            <div>
+              <span class="text-xs font-semibold text-gray-400">Hero Active Bankroll</span>
+              <h2 class="text-3xl font-extrabold text-white mono mt-0.5">$4,217.00</h2>
+              <p class="text-xs text-emerald-400 font-semibold">17 sessions tracked</p>
+            </div>
+            <div class="flex gap-2">
+              <button onclick="alert('Bankroll adjustment logged')" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-black font-bold text-xs rounded-xl shadow transition">
+                + Deposit
+              </button>
+              <button onclick="alert('Withdrawal logged')" class="px-4 py-2 bg-[#122e1d] hover:bg-[#183d26] text-red-400 border border-red-500/30 font-bold text-xs rounded-xl transition">
+                - Withdrawal
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 md:grid-cols-4 gap-4 p-4 bg-[#08180d] rounded-xl border border-[#153b21]">
+            <div>
+              <span class="text-[10px] text-gray-400 uppercase font-semibold">Session Earnings</span>
+              <p class="text-base font-extrabold text-emerald-400 mono">+$2,167.00</p>
+            </div>
+            <div>
+              <span class="text-[10px] text-gray-400 uppercase font-semibold">Total Deposited</span>
+              <p class="text-base font-extrabold text-white mono">$2,050.00</p>
+            </div>
+            <div>
+              <span class="text-[10px] text-gray-400 uppercase font-semibold">Total Withdrawn</span>
+              <p class="text-base font-extrabold text-gray-400 mono">$0.00</p>
+            </div>
+            <div>
+              <span class="text-[10px] text-gray-400 uppercase font-semibold">All-Time High</span>
+              <p class="text-base font-extrabold text-emerald-300 mono">$4,217.00</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= VIEW 5: HANDS DATABASE (Matching Screenshot 5.03.37) ================= -->
+      <div id="view-hands" class="hidden space-y-6">
+        <div class="flex justify-between items-center">
+          <div>
+            <h2 class="text-2xl font-bold text-white">Hands Database</h2>
+            <p class="text-xs text-gray-400">178 hands logged via live session voice dictation & manual entry</p>
+          </div>
+          <button onclick="handleProNav('hand-analysis')" class="bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-black font-extrabold text-xs px-4 py-2 rounded-xl flex items-center gap-2 shadow">
+            <span>★</span> Open in Range & Equity Analyzer
+          </button>
+        </div>
+
+        <!-- Hand Cards List -->
+        <div id="hands-list-container" class="space-y-4">
+        </div>
+      </div>
+
+      <!-- ================= VIEW 6: LOCATIONS / VENUES ================= -->
+      <div id="view-locations" class="hidden space-y-6">
+        <div class="bg-[#0c2214] border border-[#184226] rounded-2xl p-6 shadow-xl">
+          <h2 class="text-2xl font-bold text-white mb-1">Venues & Cardrooms</h2>
+          <p class="text-xs text-gray-400 mb-6">Performance analysis by location</p>
+
+          <div class="space-y-4">
+            <div class="p-4 bg-[#08180e] rounded-xl border border-[#163a22] flex justify-between items-center">
+              <div>
+                <span class="font-extrabold text-white text-sm">Isle Casino</span>
+                <p class="text-xs text-gray-400 mt-0.5">3 sessions · $1,000 buy-ins · $1,515 cash-out</p>
+              </div>
+              <span class="text-base font-extrabold text-emerald-400 mono">+$515.00</span>
+            </div>
+
+            <div class="p-4 bg-[#08180e] rounded-xl border border-[#163a22] flex justify-between items-center">
+              <div>
+                <span class="font-extrabold text-white text-sm">Seminole Coconut Creek</span>
+                <p class="text-xs text-gray-400 mt-0.5">1 session · $400 buy-in · $890 cash-out</p>
+              </div>
+              <span class="text-base font-extrabold text-emerald-400 mono">+$490.00</span>
+            </div>
+
+            <div class="p-4 bg-[#08180e] rounded-xl border border-[#163a22] flex justify-between items-center">
+              <div>
+                <span class="font-extrabold text-white text-sm">Bellagio</span>
+                <p class="text-xs text-gray-400 mt-0.5">1 session · $500 buy-in · $950 cash-out</p>
+              </div>
+              <span class="text-base font-extrabold text-emerald-400 mono">+$450.00</span>
+            </div>
+
+            <div class="p-4 bg-[#08180e] rounded-xl border border-[#163a22] flex justify-between items-center">
+              <div>
+                <span class="font-extrabold text-white text-sm">Seminole Hard Rock</span>
+                <p class="text-xs text-gray-400 mt-0.5">1 session · $400 buy-in · $780 cash-out</p>
+              </div>
+              <span class="text-base font-extrabold text-emerald-400 mono">+$380.00</span>
+            </div>
+
+            <div class="p-4 bg-[#08180e] rounded-xl border border-[#163a22] flex justify-between items-center">
+              <div>
+                <span class="font-extrabold text-white text-sm">PBKC (Palm Beach Kennel Club)</span>
+                <p class="text-xs text-gray-400 mt-0.5">11 sessions · $2,800 buy-ins · $3,132 cash-out</p>
+              </div>
+              <span class="text-base font-extrabold text-emerald-400 mono">+$332.00</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= VIEW 7: HAND ANALYSIS (PRO SUITE - Screenshot 5.07.37) ================= -->
+      <div id="view-hand-analysis" class="hidden space-y-6">
+        <div class="bg-[#0c2214] border border-[#184226] rounded-2xl p-6 shadow-xl">
+          <div class="flex justify-between items-center mb-6">
+            <div>
+              <div class="flex items-center gap-2">
+                <h2 class="text-xl font-black text-white">Analysing Hand vs Ron from the Pit</h2>
+                <span class="text-[10px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded font-bold border border-amber-500/40">PRO ANALYZER</span>
+              </div>
+              <p class="text-xs text-gray-400">PBKC · $1/$2 NLH · UTG+1 vs MP</p>
+            </div>
+            <button onclick="alert('Hand simulation replay')" class="bg-[#122e1d] hover:bg-[#183d26] text-emerald-300 font-bold text-xs px-3 py-1.5 rounded-lg border border-[#205232] transition">
+              ▶ Replay this hand
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <!-- Left 5 cols: Board & Equity -->
+            <div class="lg:col-span-5 space-y-4">
+              <!-- Hero Hole Cards -->
+              <div class="p-4 bg-[#08180e] rounded-xl border border-[#153a21]">
+                <span class="text-xs font-bold text-gray-300 block mb-2">Hero Hand</span>
+                <div class="flex gap-2">
+                  <div class="w-10 h-14 bg-white rounded-lg flex flex-col items-center justify-center font-black text-sm text-black border shadow">
+                    <span>A</span><span>♠</span>
+                  </div>
+                  <div class="w-10 h-14 bg-white rounded-lg flex flex-col items-center justify-center font-black text-sm text-red-600 border shadow">
+                    <span>A</span><span>♥</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Board Runout -->
+              <div class="p-4 bg-[#08180e] rounded-xl border border-[#153a21]">
+                <span class="text-xs font-bold text-gray-300 block mb-2">Board</span>
+                <div class="flex gap-1.5">
+                  <div class="w-9 h-12 bg-white rounded flex flex-col items-center justify-center font-bold text-xs text-red-600 shadow"><span>9</span><span>♥</span></div>
+                  <div class="w-9 h-12 bg-white rounded flex flex-col items-center justify-center font-bold text-xs text-red-600 shadow"><span>9</span><span>♦</span></div>
+                  <div class="w-9 h-12 bg-white rounded flex flex-col items-center justify-center font-bold text-xs text-black shadow"><span>6</span><span>♠</span></div>
+                  <div class="w-9 h-12 bg-white rounded flex flex-col items-center justify-center font-bold text-xs text-red-600 shadow"><span>A</span><span>♦</span></div>
+                  <div class="w-9 h-12 bg-white rounded flex flex-col items-center justify-center font-bold text-xs text-black shadow"><span>9</span><span>♣</span></div>
+                </div>
+              </div>
+
+              <!-- Equity Readout -->
+              <div class="p-4 bg-[#08180e] rounded-xl border border-[#153a21]">
+                <div class="flex justify-between items-center text-xs text-gray-400 mb-1">
+                  <span>Equity Calculation</span>
+                  <span class="mono">±0.2 · 30,208 runouts</span>
+                </div>
+                <div class="flex justify-between items-baseline">
+                  <div>
+                    <span class="text-2xl font-black text-emerald-400 mono">96.1%</span>
+                    <span class="text-xs text-gray-300 block">Hero</span>
+                  </div>
+                  <div class="text-right">
+                    <span class="text-xl font-black text-red-400 mono">3.9%</span>
+                    <span class="text-xs text-gray-300 block">Ron (MP)</span>
+                  </div>
+                </div>
+                <div class="w-full bg-[#1b4028] h-2 rounded-full overflow-hidden mt-3">
+                  <div class="bg-emerald-400 h-full w-[96.1%]"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right 7 cols: 13x13 Interactive Range Matrix -->
+            <div class="lg:col-span-7 p-4 bg-[#08180e] rounded-xl border border-[#153a21] space-y-3">
+              <div class="flex justify-between items-center">
+                <span class="text-xs font-bold text-white">Villain Range: MP Open</span>
+                <span id="range-pct-readout" class="text-xs font-mono font-bold text-emerald-400">16.0% (216 combos)</span>
+              </div>
+
+              <div class="flex items-center gap-2">
+                <input type="range" min="0" max="100" value="16" oninput="updateRangeSlider(this.value)" class="w-full accent-emerald-500 cursor-pointer">
+                <span id="slider-val" class="mono text-xs font-bold text-gray-300 w-12 text-right">16.0%</span>
+              </div>
+
+              <!-- 13x13 Range Grid -->
+              <div id="range-grid" class="grid grid-cols-13 gap-[1px] bg-[#051108] p-1.5 rounded-xl border border-[#163a22]" style="display: grid; grid-template-columns: repeat(13, minmax(0, 1fr));">
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= VIEW 8: POSITION LEAK FINDER (PRO SUITE - Screenshot 5.04.46) ================= -->
+      <div id="view-hand-insights" class="hidden space-y-6">
+        <div class="bg-[#0c2214] border border-[#184226] rounded-2xl p-6 shadow-xl">
+          <div class="flex justify-between items-center mb-6">
+            <div>
+              <h2 class="text-xl font-black text-white">Position Leak Finder</h2>
+              <p class="text-xs text-gray-400">Profitability by table position across all 17 sessions</p>
+            </div>
+            <span class="text-[10px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded font-bold border border-amber-500/40">PRO FEATURE</span>
+          </div>
+
+          <div class="space-y-4">
+            <div class="flex items-center text-xs">
+              <span class="w-16 font-bold text-white">BTN (Button)</span>
+              <div class="flex-1 flex items-center h-4 mx-4 bg-[#07170c] rounded-full overflow-hidden">
+                <div class="w-1/2"></div>
+                <div class="w-1/2"><div class="bg-emerald-400 h-full w-[85%] rounded-r-full"></div></div>
+              </div>
+              <span class="w-24 text-right text-emerald-400 font-bold mono">+$1,120.00</span>
+            </div>
+            <div class="flex items-center text-xs">
+              <span class="w-16 font-bold text-white">CO (Cutoff)</span>
+              <div class="flex-1 flex items-center h-4 mx-4 bg-[#07170c] rounded-full overflow-hidden">
+                <div class="w-1/2"></div>
+                <div class="w-1/2"><div class="bg-emerald-400 h-full w-[65%] rounded-r-full"></div></div>
+              </div>
+              <span class="w-24 text-right text-emerald-400 font-bold mono">+$680.00</span>
+            </div>
+            <div class="flex items-center text-xs">
+              <span class="w-16 font-bold text-white">HJ (Hijack)</span>
+              <div class="flex-1 flex items-center h-4 mx-4 bg-[#07170c] rounded-full overflow-hidden">
+                <div class="w-1/2"></div>
+                <div class="w-1/2"><div class="bg-emerald-500 h-full w-[40%] rounded-r-full"></div></div>
+              </div>
+              <span class="w-24 text-right text-emerald-400 font-bold mono">+$350.00</span>
+            </div>
+            <div class="flex items-center text-xs">
+              <span class="w-16 font-bold text-white">BB (Big Blind)</span>
+              <div class="flex-1 flex items-center h-4 mx-4 bg-[#07170c] rounded-full overflow-hidden">
+                <div class="w-1/2"><div class="bg-red-500 h-full w-[25%] rounded-l-full float-right"></div></div>
+                <div class="w-1/2"></div>
+              </div>
+              <span class="w-24 text-right text-red-400 font-bold mono">-$180.00</span>
+            </div>
+            <div class="flex items-center text-xs">
+              <span class="w-16 font-bold text-white">SB (Small Blind)</span>
+              <div class="flex-1 flex items-center h-4 mx-4 bg-[#07170c] rounded-full overflow-hidden">
+                <div class="w-1/2"><div class="bg-red-500 h-full w-[40%] rounded-l-full float-right"></div></div>
+                <div class="w-1/2"></div>
+              </div>
+              <span class="w-24 text-right text-red-400 font-bold mono">-$260.00</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <!-- UPGRADE MODAL (Base Tier clicks Pro Features) -->
+  <div id="upgrade-modal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-[#0d2616] border border-amber-500/40 rounded-2xl max-w-md w-full p-6 text-center shadow-2xl relative">
+      <div class="w-12 h-12 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/40 flex items-center justify-center mx-auto mb-4 text-xl">
+        ★
+      </div>
+      <h3 class="text-xl font-black text-white">Table Mate Pro Analyzer</h3>
+      <p class="text-xs text-gray-300 mt-2 leading-relaxed">
+        You are currently on the <span class="text-emerald-400 font-bold">Base App Tier</span>. Upgrade to unlock the complete poker study suite:
+      </p>
+
+      <div class="my-5 text-left text-xs space-y-2 bg-[#07170c] p-4 rounded-xl border border-[#163b22]">
+        <div class="flex items-center gap-2 text-gray-200">
+          <span class="text-emerald-400 font-bold">✓</span> 13x13 Interactive Preflop Range Matrix
+        </div>
+        <div class="flex items-center gap-2 text-gray-200">
+          <span class="text-emerald-400 font-bold">✓</span> Real-Time Monte Carlo Equity % Calculator
+        </div>
+        <div class="flex items-center gap-2 text-gray-200">
+          <span class="text-emerald-400 font-bold">✓</span> Position Leak Finder & Money-By-Street Graph
+        </div>
+        <div class="flex items-center gap-2 text-gray-200">
+          <span class="text-emerald-400 font-bold">✓</span> Unlimited Opponent Reads & Cloud Sync
+        </div>
+      </div>
+
+      <div class="flex gap-3">
+        <button onclick="setTier('pro'); closeUpgradeModal();" class="flex-1 py-3 bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 text-black font-extrabold text-xs rounded-xl shadow-lg transition">
+          Unlock Pro ($4.99/mo)
+        </button>
+        <button onclick="closeUpgradeModal()" class="py-3 px-4 bg-[#112d1b] hover:bg-[#163a23] text-gray-300 font-bold text-xs rounded-xl transition">
+          Maybe Later
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SUPABASE CLOUD SYNC MODAL -->
+  <div id="supabase-modal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-[#0d2616] border border-[#1e5230] rounded-2xl max-w-lg w-full p-6 text-left shadow-2xl relative">
+      <div class="flex items-center justify-between pb-4 border-b border-[#184227]">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center justify-center font-bold text-lg">
+            ⚡
+          </div>
+          <div>
+            <h3 class="text-lg font-black text-white">Supabase Cloud Sync</h3>
+            <p class="text-xs text-gray-400">Sync live sessions & hands between iOS App and Web Dashboard</p>
+          </div>
+        </div>
+        <button onclick="closeSupabaseModal()" class="text-gray-400 hover:text-white text-lg font-bold px-2">✕</button>
+      </div>
+
+      <div class="mt-4 space-y-4">
+        <div>
+          <label class="block text-xs font-bold text-gray-300 uppercase tracking-wider mb-1.5">Project URL</label>
+          <input id="input-supabase-url" type="text" class="w-full bg-[#07160c] border border-[#1b482b] rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-gray-500 mono focus:outline-none focus:border-emerald-500">
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-gray-300 uppercase tracking-wider mb-1.5">Anon Public Key</label>
+          <input id="input-supabase-key" type="password" class="w-full bg-[#07160c] border border-[#1b482b] rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-gray-500 mono focus:outline-none focus:border-emerald-500">
+        </div>
+
+        <div id="supabase-status-banner" class="text-xs px-3 py-2 rounded-xl bg-[#091b10] border border-[#163a22] text-gray-400 flex items-center justify-between">
+          <span id="supabase-status-text">Connected: uhoadimuercsktbblvxe</span>
+          <span id="supabase-record-count" class="font-mono text-emerald-400 font-bold">17 sessions, 178 hands</span>
+        </div>
+      </div>
+
+      <div class="mt-6 flex gap-3">
+        <button onclick="saveAndSyncSupabase()" id="btn-save-sync" class="flex-1 py-2.5 bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 text-black font-extrabold text-xs rounded-xl shadow-lg transition flex items-center justify-center gap-2">
+          <span>⚡</span> Re-Sync Now
+        </button>
+        <button onclick="closeSupabaseModal()" class="py-2.5 px-4 bg-[#0a1e12] hover:bg-[#112e1c] text-gray-400 hover:text-white font-bold text-xs rounded-xl transition">
+          Close
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Embedded Synced Data (Pre-hydrated from Supabase)
+    const initialSessionsData = [{"id": "718e2e34-371a-4d23-a8eb-d11ea265c163", "user_id": null, "venue": "Bellagio", "game": "$2/$5 NLH", "buy_in": 500.0, "cash_out": 950.0, "planned_length_minutes": 240, "check_in_interval_minutes": 20, "status": "ended", "created_at": "2026-11-30T22:42:35.12392+00:00", "ended_at": null, "hands_per_hour": 30.0, "manual_hands_dealt": null, "hands": [{"id": "9fbc3a1d-7f33-457a-b337-59686a93dedf", "pfr": true, "tag": "Top Two Pair vs Flush Draw", "vpip": true, "outcome": "won", "user_id": null, "headline": "Hero flops top two on Ks Qs 4d, extracts 3 streets of value", "pot_size": 950.0, "created_at": "2026-11-30T22:42:43.280552+00:00", "hand_notes": null, "hero_cards": "K\u2665 Q\u2665", "session_id": "718e2e34-371a-4d23-a8eb-d11ea265c163", "check_in_id": null, "flop_action": "Flop Ks Qs 4d. BB checks, Hero bets $20, BB calls.", "hand_result": "BB shows missed spades (As Ts), Hero mucks them and scoops $450.", "profit_loss": 450.0, "turn_action": "Turn 8c. BB checks, Hero bets $55, BB calls.", "river_action": "River 2h. BB checks, Hero bets $130, BB calls.", "hero_position": "CO", "preflop_action": "Hero opens $15 from CO, BB defends.", "villains_detail": null, "effective_stacks": "$1,000", "villain_position": "BB"}]}, {"id": "bbbf59cf-9c99-4c31-a938-7a64bf5bd331", "user_id": null, "venue": "PBKC", "game": "$1/$2 NLH", "buy_in": 200.0, "cash_out": 260.0, "planned_length_minutes": 180, "check_in_interval_minutes": 10, "status": "ended", "created_at": "2026-11-30T21:55:36.801+00:00", "ended_at": "2026-11-30T22:46:42.186+00:00", "hands_per_hour": 30.0, "manual_hands_dealt": null, "hands": [{"id": "5e527786-d6f4-4c6c-977e-2d464d3e58f4", "pfr": false, "tag": "Open 77 HJ", "vpip": true, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-30T22:05:56.412+00:00", "hand_notes": null, "hero_cards": null, "session_id": "bbbf59cf-9c99-4c31-a938-7a64bf5bd331", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "7a03ecf5-f058-4a9b-a01d-61ad6947dc0a", "pfr": false, "tag": "Flat 66 co", "vpip": true, "outcome": "whiffed", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-30T22:06:03.613+00:00", "hand_notes": null, "hero_cards": null, "session_id": "bbbf59cf-9c99-4c31-a938-7a64bf5bd331", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "0e6e0623-692f-44af-8674-94b78260c8ba", "pfr": false, "tag": "3! KQs btn", "vpip": true, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-30T22:06:17.076+00:00", "hand_notes": null, "hero_cards": null, "session_id": "bbbf59cf-9c99-4c31-a938-7a64bf5bd331", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "b00c1ffe-a714-45d9-a9a5-44e086dc0c96", "pfr": false, "tag": "Flat 75s sb", "vpip": true, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-30T22:06:29.03+00:00", "hand_notes": null, "hero_cards": null, "session_id": "bbbf59cf-9c99-4c31-a938-7a64bf5bd331", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "eeed701f-badb-4c64-b6dd-1b75cdc76eee", "pfr": false, "tag": "Open QJs HJ", "vpip": true, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-30T22:16:07.822+00:00", "hand_notes": null, "hero_cards": null, "session_id": "bbbf59cf-9c99-4c31-a938-7a64bf5bd331", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "9ebeca41-180e-4479-9bf9-cf6aa07b0698", "pfr": false, "tag": "Open kjo co", "vpip": true, "outcome": "won", "user_id": null, "headline": "Takes down $74 pot against CO", "pot_size": 74.0, "created_at": "2026-11-30T22:16:20.275+00:00", "hand_notes": "Dictated via voice in Table Mate.", "hero_cards": "K\u2666 J\u2663", "session_id": "bbbf59cf-9c99-4c31-a938-7a64bf5bd331", "check_in_id": null, "flop_action": "Flop \u2013 K\u2660 5\u2663\nComes King Of Spades Do Of Clubs Five Of Clubs Checks To Hero Bets $$50 And The Big Blindfolds", "hand_result": "Hero takes down the $74 pot.", "profit_loss": 74.0, "turn_action": "", "river_action": "River \u2013 Not reached (hand ends on turn)", "hero_position": "BB", "preflop_action": "Heroes In The Cutoff With King Of Diamonds Jack Of Clubs Opens To $$12 Only The Big Blind Calls The", "villains_detail": "CO \u2013 Stack Unknown", "effective_stacks": "$200", "villain_position": "CO"}, {"id": "7da9d825-994e-486d-bab7-2576798001cb", "pfr": false, "tag": "Kk open UTG", "vpip": true, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-30T22:35:52.02+00:00", "hand_notes": null, "hero_cards": null, "session_id": "bbbf59cf-9c99-4c31-a938-7a64bf5bd331", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "02c53740-7964-4641-8b83-54d2f1c32664", "pfr": false, "tag": "Kk btn open", "vpip": true, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-30T22:36:02.098+00:00", "hand_notes": null, "hero_cards": null, "session_id": "bbbf59cf-9c99-4c31-a938-7a64bf5bd331", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}]}, {"id": "b89967f2-b248-46a7-96ff-9452e7bdb845", "user_id": null, "venue": "Isle Casino", "game": "$1/$2 NLH", "buy_in": 400.0, "cash_out": 425.0, "planned_length_minutes": 240, "check_in_interval_minutes": 20, "status": "ended", "created_at": "2026-11-30T12:10:38.105+00:00", "ended_at": "2026-11-30T15:11:24.166+00:00", "hands_per_hour": 30.0, "manual_hands_dealt": null, "hands": [{"id": "f746d9e2-7e6a-42cf-a0ee-75022632b61b", "pfr": false, "tag": "Kk open UTG", "vpip": true, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-30T12:31:06.715+00:00", "hand_notes": null, "hero_cards": null, "session_id": "b89967f2-b248-46a7-96ff-9452e7bdb845", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "a10864ff-771c-4079-b374-e0a58d93e4b3", "pfr": false, "tag": "AA open LJ", "vpip": true, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-30T12:31:29.241+00:00", "hand_notes": null, "hero_cards": null, "session_id": "b89967f2-b248-46a7-96ff-9452e7bdb845", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "5f08678e-987d-49ce-9b7f-a24b4927e2e1", "pfr": false, "tag": "89o over limp BTN", "vpip": true, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-30T12:31:59.884+00:00", "hand_notes": null, "hero_cards": null, "session_id": "b89967f2-b248-46a7-96ff-9452e7bdb845", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "1975aa7b-7ede-4703-9708-086d81483ef1", "pfr": false, "tag": "Flat 66 bb", "vpip": true, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-30T12:51:01.739+00:00", "hand_notes": null, "hero_cards": null, "session_id": "b89967f2-b248-46a7-96ff-9452e7bdb845", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "c0b3b8ff-0a93-479a-b4ff-3192d87d4928", "pfr": false, "tag": "3! KJs btn", "vpip": true, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-30T12:51:14.641+00:00", "hand_notes": null, "hero_cards": null, "session_id": "b89967f2-b248-46a7-96ff-9452e7bdb845", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "f38df35d-6707-4094-9cae-3625e8431a58", "pfr": false, "tag": "Open 88 HJ", "vpip": true, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-30T12:51:25.162+00:00", "hand_notes": null, "hero_cards": null, "session_id": "b89967f2-b248-46a7-96ff-9452e7bdb845", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "7aee767d-9246-496c-bbe7-874c3e9c8171", "pfr": false, "tag": "Flat JTs co", "vpip": true, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-30T12:51:38.313+00:00", "hand_notes": null, "hero_cards": null, "session_id": "b89967f2-b248-46a7-96ff-9452e7bdb845", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "4be1ba55-1525-4eed-bbbc-8d5e8414f4c5", "pfr": false, "tag": "JJ open UTG", "vpip": true, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-30T13:23:44.231+00:00", "hand_notes": null, "hero_cards": null, "session_id": "b89967f2-b248-46a7-96ff-9452e7bdb845", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "720a75f6-d007-4e47-836a-f73be6112b4a", "pfr": false, "tag": "TT 3! Co", "vpip": true, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-30T13:30:59.391+00:00", "hand_notes": null, "hero_cards": null, "session_id": "b89967f2-b248-46a7-96ff-9452e7bdb845", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "0a3afe20-f417-4d5c-b267-5cc52cd98261", "pfr": false, "tag": "Open 67s LJ", "vpip": true, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-30T13:31:09.956+00:00", "hand_notes": null, "hero_cards": null, "session_id": "b89967f2-b248-46a7-96ff-9452e7bdb845", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "58f365ad-c9da-44cf-9a64-4c8ce8b35c4c", "pfr": true, "tag": "Did not VPIP any hands last block", "vpip": true, "outcome": "wonPreflop", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-30T13:51:05.679+00:00", "hand_notes": null, "hero_cards": null, "session_id": "b89967f2-b248-46a7-96ff-9452e7bdb845", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}]}, {"id": "7823a6b3-7425-4b5b-9538-3f7f9fc3dfb7", "user_id": null, "venue": "PBKC", "game": "$1/$2 NLH", "buy_in": 200.0, "cash_out": 600.0, "planned_length_minutes": 180, "check_in_interval_minutes": 10, "status": "ended", "created_at": "2026-11-29T22:41:22.597+00:00", "ended_at": "2026-11-29T23:24:43.679+00:00", "hands_per_hour": 30.0, "manual_hands_dealt": null, "hands": [{"id": "c033c06e-53bb-4ead-8465-4a984c8549eb", "pfr": false, "tag": "Open 65s UTG", "vpip": true, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-29T22:51:53.385+00:00", "hand_notes": null, "hero_cards": null, "session_id": "7823a6b3-7425-4b5b-9538-3f7f9fc3dfb7", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "c942dc05-d7ba-4ce6-8b66-8795abf998ed", "pfr": false, "tag": "ISO kk btn", "vpip": true, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-29T22:52:06.336+00:00", "hand_notes": null, "hero_cards": null, "session_id": "7823a6b3-7425-4b5b-9538-3f7f9fc3dfb7", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "3e121d03-34d1-43cc-9622-51ee13a88782", "pfr": false, "tag": "ISO 87s HJ", "vpip": true, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-29T22:52:19.605+00:00", "hand_notes": null, "hero_cards": null, "session_id": "7823a6b3-7425-4b5b-9538-3f7f9fc3dfb7", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "a6043cd2-ca81-4efe-b487-87b954f7d316", "pfr": false, "tag": "AA open UTG", "vpip": true, "outcome": "whiffed", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-29T23:01:51.532+00:00", "hand_notes": null, "hero_cards": null, "session_id": "7823a6b3-7425-4b5b-9538-3f7f9fc3dfb7", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "fedf7520-793f-4f94-97c1-977b3f3375ca", "pfr": true, "tag": "T5 open btn", "vpip": true, "outcome": "wonPreflop", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-29T23:02:06.001+00:00", "hand_notes": null, "hero_cards": null, "session_id": "7823a6b3-7425-4b5b-9538-3f7f9fc3dfb7", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "55515130-709b-41e7-93e3-963974a1bd03", "pfr": false, "tag": "Kk iso btn", "vpip": true, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-29T23:11:51.424+00:00", "hand_notes": null, "hero_cards": null, "session_id": "7823a6b3-7425-4b5b-9538-3f7f9fc3dfb7", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "3d9dbc7b-0ee1-457e-95a3-f50314ad64c1", "pfr": false, "tag": "Flat JJ HJ", "vpip": true, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-29T23:24:40.585+00:00", "hand_notes": null, "hero_cards": null, "session_id": "7823a6b3-7425-4b5b-9538-3f7f9fc3dfb7", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}]}, {"id": "210a5b0e-8b62-4b11-84ba-11589943adcf", "user_id": null, "venue": "PBKC", "game": "$1/$2 NLH", "buy_in": 200.0, "cash_out": 200.0, "planned_length_minutes": 360, "check_in_interval_minutes": 10, "status": "ended", "created_at": "2026-11-29T21:37:20.353+00:00", "ended_at": "2026-11-29T22:22:55.2+00:00", "hands_per_hour": 30.0, "manual_hands_dealt": null, "hands": [{"id": "0dfbb235-dad3-419e-9300-3adea560f791", "pfr": false, "tag": "AKs open LJ ", "vpip": true, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-29T21:39:12.704+00:00", "hand_notes": null, "hero_cards": null, "session_id": "210a5b0e-8b62-4b11-84ba-11589943adcf", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "8dbd82b8-79f4-4e08-b4e0-d1cfc052b3e5", "pfr": false, "tag": "Live Hand", "vpip": true, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-29T21:39:24.613+00:00", "hand_notes": null, "hero_cards": null, "session_id": "210a5b0e-8b62-4b11-84ba-11589943adcf", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "654f997c-675c-4134-a1b1-eb1024987486", "pfr": false, "tag": "I didn\u2019t lose last hand. Only the AKs", "vpip": true, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-29T21:39:45.535+00:00", "hand_notes": null, "hero_cards": null, "session_id": "210a5b0e-8b62-4b11-84ba-11589943adcf", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "86288654-ef82-4772-ba4c-49428289532d", "pfr": false, "tag": "Live Hand", "vpip": true, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-29T21:39:56.823+00:00", "hand_notes": null, "hero_cards": null, "session_id": "210a5b0e-8b62-4b11-84ba-11589943adcf", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "54642ffb-db17-4a6e-8639-dcd69193431a", "pfr": false, "tag": "Live Hand", "vpip": true, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-29T21:40:00.352+00:00", "hand_notes": null, "hero_cards": null, "session_id": "210a5b0e-8b62-4b11-84ba-11589943adcf", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "9099902c-f969-4409-b645-67c4d435bb47", "pfr": false, "tag": "Remove the last two entries", "vpip": true, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-29T21:40:13.484+00:00", "hand_notes": null, "hero_cards": null, "session_id": "210a5b0e-8b62-4b11-84ba-11589943adcf", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "473782aa-6642-4b28-b0a4-e1c2db9547f9", "pfr": false, "tag": "End session", "vpip": true, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-29T21:48:55.814+00:00", "hand_notes": null, "hero_cards": null, "session_id": "210a5b0e-8b62-4b11-84ba-11589943adcf", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}]}, {"id": "ef1228a7-072c-4506-b18b-653e3c80321a", "user_id": null, "venue": "PBKC", "game": "$1/$2 NLH", "buy_in": 200.0, "cash_out": 200.0, "planned_length_minutes": 360, "check_in_interval_minutes": 10, "status": "ended", "created_at": "2026-11-29T21:08:06.56+00:00", "ended_at": "2026-11-29T21:25:25.994+00:00", "hands_per_hour": 30.0, "manual_hands_dealt": null, "hands": [{"id": "13e70f60-5e80-4f80-bfe1-68614fba2a2b", "pfr": true, "tag": "Kq iso btn", "vpip": true, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-29T21:22:45.316+00:00", "hand_notes": null, "hero_cards": null, "session_id": "ef1228a7-072c-4506-b18b-653e3c80321a", "check_in_id": "aa5dcd06-4b9b-4edf-acd7-b02c2981f330", "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "b12b22a3-523a-4888-8b88-1eae2418c5e5", "pfr": false, "tag": "Ak s open UTG", "vpip": true, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-29T21:23:14.085+00:00", "hand_notes": null, "hero_cards": null, "session_id": "ef1228a7-072c-4506-b18b-653e3c80321a", "check_in_id": "9f12244a-f5ba-4f9b-b717-3b9805e855b8", "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}]}, {"id": "1e9b95fd-4e55-46ad-a813-47455eea1f75", "user_id": null, "venue": "PBKC", "game": "$1/$2 NLH", "buy_in": 200.0, "cash_out": 200.0, "planned_length_minutes": 360, "check_in_interval_minutes": 20, "status": "ended", "created_at": "2026-11-28T22:22:00+00:00", "ended_at": "2026-11-29T01:42:00+00:00", "hands_per_hour": 30.0, "manual_hands_dealt": null, "hands": [{"id": "a1c127e4-effa-4f23-ae10-c26d7fd8c718", "pfr": false, "tag": "66 set over set scare", "vpip": true, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-29T01:23:40+00:00", "hand_notes": null, "hero_cards": null, "session_id": "1e9b95fd-4e55-46ad-a813-47455eea1f75", "check_in_id": "e7aa8c5c-1a52-4bc7-bf87-6a94a09a367a", "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "5e6588f6-428d-4129-beab-98794beb705b", "pfr": true, "tag": "AKs 4-bet shove", "vpip": true, "outcome": "wonPreflop", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-29T01:03:30+00:00", "hand_notes": null, "hero_cards": null, "session_id": "1e9b95fd-4e55-46ad-a813-47455eea1f75", "check_in_id": "e100ce88-f62e-441d-89b8-41d4819fdff1", "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "36cb4e98-1608-4ae6-a37d-af561c0608d4", "pfr": true, "tag": "54o bluff", "vpip": true, "outcome": "whiffed", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-28T23:22:20+00:00", "hand_notes": null, "hero_cards": null, "session_id": "1e9b95fd-4e55-46ad-a813-47455eea1f75", "check_in_id": "07397f39-b4be-49cf-970e-dbd3d25cf71a", "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "1312f5c2-09e4-461f-ad32-d5ec2b9eebff", "pfr": false, "tag": "Q\u2666 J\u2666 > Folded to river bet -$15", "vpip": true, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-28T23:42:40+00:00", "hand_notes": null, "hero_cards": null, "session_id": "1e9b95fd-4e55-46ad-a813-47455eea1f75", "check_in_id": "65ccc4fe-38c0-4b6b-8437-16fc0cde0138", "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "062f5f7f-98b9-4e12-90b5-247ea301fc4d", "pfr": true, "tag": "KK 3-bet SB \u2014 won preflop", "vpip": true, "outcome": "wonPreflop", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-28T22:42:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "1e9b95fd-4e55-46ad-a813-47455eea1f75", "check_in_id": "9ea0c8ae-fad8-4940-a058-699024322335", "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "dd9c884f-17e6-4a2d-8082-3820438f8a40", "pfr": true, "tag": "A\u2660 K\u2666 > Board: A\u2665 7\u2663 2\u2666 +$28", "vpip": true, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-28T23:42:30+00:00", "hand_notes": null, "hero_cards": null, "session_id": "1e9b95fd-4e55-46ad-a813-47455eea1f75", "check_in_id": "65ccc4fe-38c0-4b6b-8437-16fc0cde0138", "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "d37795f7-6bd6-4d9b-92c3-e21f10970892", "pfr": true, "tag": "AQo HJ won preflop c-bet", "vpip": true, "outcome": "wonPreflop", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-29T01:43:50+00:00", "hand_notes": null, "hero_cards": null, "session_id": "1e9b95fd-4e55-46ad-a813-47455eea1f75", "check_in_id": "7bd23eef-9fb6-485e-b894-da18bae7a7fd", "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "dffa8f03-ffc6-4dd5-8764-9dea13c2c75a", "pfr": true, "tag": "AA limp-re-raise UTG", "vpip": true, "outcome": "wonPreflop", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-29T00:23:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "1e9b95fd-4e55-46ad-a813-47455eea1f75", "check_in_id": "21660c72-cd79-4210-b14f-058ec5847b81", "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "f5ae35d3-7f48-4b6b-9aed-79b47478f684", "pfr": false, "tag": "KQs blind vs blind missed river", "vpip": true, "outcome": "whiffed", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-29T01:44:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "1e9b95fd-4e55-46ad-a813-47455eea1f75", "check_in_id": "7bd23eef-9fb6-485e-b894-da18bae7a7fd", "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "50857d87-b967-4f70-aef8-99a3c6cfca4c", "pfr": false, "tag": "87s CO \u2014 won $67 pot", "vpip": true, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-28T23:02:10+00:00", "hand_notes": null, "hero_cards": null, "session_id": "1e9b95fd-4e55-46ad-a813-47455eea1f75", "check_in_id": "97f911fe-1294-4ba9-9a64-91cb16a94f0c", "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "333937c4-723b-4e9c-8a46-2a108b54e7ea", "pfr": false, "tag": "JTs BTN flopped flush draw", "vpip": true, "outcome": "whiffed", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-29T00:43:10+00:00", "hand_notes": null, "hero_cards": null, "session_id": "1e9b95fd-4e55-46ad-a813-47455eea1f75", "check_in_id": "97dcfd56-592e-49be-9d89-49eacb3094ec", "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "38803254-e0ca-4990-987d-0c8a3196ae45", "pfr": true, "tag": "99 MP flopped set +$54", "vpip": true, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-29T01:03:20+00:00", "hand_notes": null, "hero_cards": null, "session_id": "1e9b95fd-4e55-46ad-a813-47455eea1f75", "check_in_id": "e100ce88-f62e-441d-89b8-41d4819fdff1", "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "6c73cc90-a917-4606-9e30-e002b9707b71", "pfr": false, "tag": "7\u2663 3\u2660 > No board action", "vpip": true, "outcome": "whiffed", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-29T00:02:50+00:00", "hand_notes": null, "hero_cards": null, "session_id": "1e9b95fd-4e55-46ad-a813-47455eea1f75", "check_in_id": "7d55bf14-47c7-48e2-a6cf-fe36980e3026", "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}]}, {"id": "b04125f2-ad78-4a1c-a971-800e3497b721", "user_id": null, "venue": "PBKC", "game": "$1/$2 NLH", "buy_in": 300.0, "cash_out": 520.0, "planned_length_minutes": 240, "check_in_interval_minutes": 20, "status": "ended", "created_at": "2026-11-26T22:22:00+00:00", "ended_at": "2026-11-27T01:52:00+00:00", "hands_per_hour": 30.0, "manual_hands_dealt": null, "hands": [{"id": "3e109bdf-26f8-4096-b019-a137704bec47", "pfr": false, "tag": "Hand #9", "vpip": false, "outcome": "whiffed", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-26T23:42:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "b04125f2-ad78-4a1c-a971-800e3497b721", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "21a39f1d-ed0d-4017-acce-9ea73b9b8a91", "pfr": false, "tag": "Hand #13", "vpip": false, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-27T00:22:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "b04125f2-ad78-4a1c-a971-800e3497b721", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "c485777a-3dd5-49be-8837-7eeb23d6f081", "pfr": false, "tag": "Hand #10", "vpip": false, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-26T23:52:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "b04125f2-ad78-4a1c-a971-800e3497b721", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "697438d6-3eb5-49b2-9fe8-cc6d313d8660", "pfr": false, "tag": "Hand #8", "vpip": false, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-26T23:32:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "b04125f2-ad78-4a1c-a971-800e3497b721", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "01249d1c-2332-4725-8023-417506e65e79", "pfr": true, "tag": "Hand #3", "vpip": true, "outcome": "whiffed", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-26T22:42:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "b04125f2-ad78-4a1c-a971-800e3497b721", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "a2c3a354-e279-4a8a-b549-71dc25b723d5", "pfr": false, "tag": "Hand #6", "vpip": false, "outcome": "whiffed", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-26T23:12:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "b04125f2-ad78-4a1c-a971-800e3497b721", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "266d0c9a-50ff-4a6b-a856-a64838a2fb1f", "pfr": false, "tag": "Hand #12", "vpip": false, "outcome": "whiffed", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-27T00:12:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "b04125f2-ad78-4a1c-a971-800e3497b721", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "807a01f5-2cd5-4e10-bc2f-d49db08bf792", "pfr": true, "tag": "Hand #1", "vpip": true, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-26T22:22:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "b04125f2-ad78-4a1c-a971-800e3497b721", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "8c56268d-eb6a-44bf-9f36-4c6409fe30d8", "pfr": true, "tag": "Hand #2", "vpip": true, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-26T22:32:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "b04125f2-ad78-4a1c-a971-800e3497b721", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "89e2f9f8-7b6f-4c84-ad47-138d24c9d3c0", "pfr": false, "tag": "Hand #5", "vpip": false, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-26T23:02:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "b04125f2-ad78-4a1c-a971-800e3497b721", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "a5270f59-1dbb-4a9b-9097-cbb73aa592c5", "pfr": false, "tag": "Hand #14", "vpip": false, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-27T00:32:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "b04125f2-ad78-4a1c-a971-800e3497b721", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "58de55ef-98e8-4f92-8655-2b22daf7a56b", "pfr": false, "tag": "Hand #7", "vpip": false, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-26T23:22:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "b04125f2-ad78-4a1c-a971-800e3497b721", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "e2e013fa-3377-4776-ab03-85ae16705501", "pfr": false, "tag": "Hand #11", "vpip": false, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-27T00:02:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "b04125f2-ad78-4a1c-a971-800e3497b721", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "90edc2de-1c92-4c8e-8a24-4a1fbb542fe7", "pfr": false, "tag": "Hand #4", "vpip": true, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-26T22:52:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "b04125f2-ad78-4a1c-a971-800e3497b721", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}]}, {"id": "e10e50d8-b62f-49c1-932d-12bc44deede3", "user_id": null, "venue": "Seminole Hard Rock", "game": "$1/$2 NLH", "buy_in": 400.0, "cash_out": 780.0, "planned_length_minutes": 240, "check_in_interval_minutes": 20, "status": "ended", "created_at": "2026-11-23T22:22:00+00:00", "ended_at": "2026-11-24T01:52:00+00:00", "hands_per_hour": 30.0, "manual_hands_dealt": null, "hands": [{"id": "8368dfb4-171c-4ba7-8707-702afed1fc54", "pfr": false, "tag": "Hand #15", "vpip": false, "outcome": "whiffed", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-24T00:42:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "e10e50d8-b62f-49c1-932d-12bc44deede3", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "0672dca7-965c-404c-92eb-b63ac55b7898", "pfr": false, "tag": "Hand #12", "vpip": false, "outcome": "whiffed", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-24T00:12:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "e10e50d8-b62f-49c1-932d-12bc44deede3", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "e010d01d-3011-4daf-9202-5c2cbf771337", "pfr": true, "tag": "Hand #3", "vpip": true, "outcome": "whiffed", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-23T22:42:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "e10e50d8-b62f-49c1-932d-12bc44deede3", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "3fb63f48-70e1-49d7-910f-fd993f2682db", "pfr": false, "tag": "Hand #6", "vpip": false, "outcome": "whiffed", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-23T23:12:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "e10e50d8-b62f-49c1-932d-12bc44deede3", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "a29681e6-e4d0-48d4-893d-f6fff33680aa", "pfr": false, "tag": "Hand #14", "vpip": false, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-24T00:32:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "e10e50d8-b62f-49c1-932d-12bc44deede3", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "90660d61-31b2-4a02-906a-0d8dd6f7b5dd", "pfr": false, "tag": "Hand #5", "vpip": true, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-23T23:02:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "e10e50d8-b62f-49c1-932d-12bc44deede3", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "2897e979-ab8c-4a76-899d-041504221f1d", "pfr": false, "tag": "Hand #8", "vpip": false, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-23T23:32:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "e10e50d8-b62f-49c1-932d-12bc44deede3", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "c9612fd8-5359-4206-aff2-1112fc2951e0", "pfr": false, "tag": "Hand #9", "vpip": false, "outcome": "whiffed", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-23T23:42:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "e10e50d8-b62f-49c1-932d-12bc44deede3", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "e845f4da-27c7-4fc1-a3ad-cc3d2661fe7e", "pfr": false, "tag": "Hand #16", "vpip": false, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-24T00:52:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "e10e50d8-b62f-49c1-932d-12bc44deede3", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "1735ba35-6d29-437b-82cf-5ae60fc63f9c", "pfr": true, "tag": "Hand #1", "vpip": true, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-23T22:22:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "e10e50d8-b62f-49c1-932d-12bc44deede3", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "ae0b2832-1c1c-4f72-ab3b-4da41f2fd2b4", "pfr": false, "tag": "Hand #4", "vpip": true, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-23T22:52:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "e10e50d8-b62f-49c1-932d-12bc44deede3", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "0c509c45-2711-4ede-bca3-1f0f886bdc50", "pfr": false, "tag": "Hand #11", "vpip": false, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-24T00:02:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "e10e50d8-b62f-49c1-932d-12bc44deede3", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "7d772164-5844-4268-96e4-d2670e8df8e5", "pfr": true, "tag": "Hand #2", "vpip": true, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-23T22:32:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "e10e50d8-b62f-49c1-932d-12bc44deede3", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "75757a48-d431-4ca0-b735-c1b6d9ffd18b", "pfr": false, "tag": "Hand #10", "vpip": false, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-23T23:52:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "e10e50d8-b62f-49c1-932d-12bc44deede3", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "c5d87c11-9181-4509-ab75-647e1697d399", "pfr": false, "tag": "Hand #7", "vpip": false, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-23T23:22:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "e10e50d8-b62f-49c1-932d-12bc44deede3", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "1d62ffb5-0993-4be3-8780-14dc9165ddbd", "pfr": false, "tag": "Hand #13", "vpip": false, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-24T00:22:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "e10e50d8-b62f-49c1-932d-12bc44deede3", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}]}, {"id": "c2a8a58e-c0d3-4355-b121-18af59bb6dd8", "user_id": null, "venue": "PBKC", "game": "$1/$2 NLH", "buy_in": 300.0, "cash_out": 180.0, "planned_length_minutes": 240, "check_in_interval_minutes": 20, "status": "ended", "created_at": "2026-11-20T22:22:00+00:00", "ended_at": "2026-11-21T01:52:00+00:00", "hands_per_hour": 30.0, "manual_hands_dealt": null, "hands": [{"id": "cafacbdd-c546-4cb8-83ac-62ae63348c97", "pfr": false, "tag": "Hand #11", "vpip": false, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-21T00:02:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "c2a8a58e-c0d3-4355-b121-18af59bb6dd8", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "70cb3283-dedb-4605-a267-8e4159efbd55", "pfr": false, "tag": "Hand #10", "vpip": false, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-20T23:52:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "c2a8a58e-c0d3-4355-b121-18af59bb6dd8", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "9226c0d5-be41-4c92-b024-babc8ad1def8", "pfr": true, "tag": "Hand #2", "vpip": true, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-20T22:32:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "c2a8a58e-c0d3-4355-b121-18af59bb6dd8", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "17cd8fe7-5402-4f65-98f4-25b4a125e553", "pfr": false, "tag": "Hand #5", "vpip": false, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-20T23:02:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "c2a8a58e-c0d3-4355-b121-18af59bb6dd8", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "1c0c939c-69e0-4e8d-89fb-76203c6a9924", "pfr": true, "tag": "Hand #1", "vpip": true, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-20T22:22:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "c2a8a58e-c0d3-4355-b121-18af59bb6dd8", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "4fc38a5c-4cdb-4d31-b37e-f8838d510d57", "pfr": false, "tag": "Hand #9", "vpip": false, "outcome": "whiffed", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-20T23:42:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "c2a8a58e-c0d3-4355-b121-18af59bb6dd8", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "41c8cba5-bc08-4f64-9a47-b1b971a7d375", "pfr": false, "tag": "Hand #12", "vpip": false, "outcome": "whiffed", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-21T00:12:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "c2a8a58e-c0d3-4355-b121-18af59bb6dd8", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "820973ef-7101-4383-a1b2-152b0d62c0a6", "pfr": false, "tag": "Hand #6", "vpip": false, "outcome": "whiffed", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-20T23:12:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "c2a8a58e-c0d3-4355-b121-18af59bb6dd8", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "75a0af02-c61a-432d-99c4-ad46ccaad004", "pfr": false, "tag": "Hand #8", "vpip": false, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-20T23:32:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "c2a8a58e-c0d3-4355-b121-18af59bb6dd8", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "e5104f68-251f-4f94-a97a-808064586091", "pfr": false, "tag": "Hand #4", "vpip": false, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-20T22:52:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "c2a8a58e-c0d3-4355-b121-18af59bb6dd8", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "db3d8db3-31c8-453f-85b8-a36285864677", "pfr": false, "tag": "Hand #7", "vpip": false, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-20T23:22:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "c2a8a58e-c0d3-4355-b121-18af59bb6dd8", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "f65fd96f-9f52-482a-8aa3-95a89b8aae0e", "pfr": false, "tag": "Hand #3", "vpip": true, "outcome": "whiffed", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-20T22:42:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "c2a8a58e-c0d3-4355-b121-18af59bb6dd8", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}]}, {"id": "d87583db-512b-4a33-872d-cd92b9fa3799", "user_id": null, "venue": "Isle Casino", "game": "$1/$2 NLH", "buy_in": 300.0, "cash_out": 610.0, "planned_length_minutes": 240, "check_in_interval_minutes": 20, "status": "ended", "created_at": "2026-11-16T22:22:00+00:00", "ended_at": "2026-11-17T01:52:00+00:00", "hands_per_hour": 30.0, "manual_hands_dealt": null, "hands": [{"id": "3cc39e47-da48-4c7f-be7f-c2226a1386f5", "pfr": false, "tag": "Hand #8", "vpip": false, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-16T23:32:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "d87583db-512b-4a33-872d-cd92b9fa3799", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "66b70c9b-172b-4124-b0a9-066c086e0153", "pfr": false, "tag": "Hand #10", "vpip": false, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-16T23:52:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "d87583db-512b-4a33-872d-cd92b9fa3799", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "873da395-12f4-4406-85d6-46a161170266", "pfr": false, "tag": "Hand #13", "vpip": false, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-17T00:22:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "d87583db-512b-4a33-872d-cd92b9fa3799", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "dee07b6e-b60d-47f0-851a-68398a0767da", "pfr": true, "tag": "Hand #3", "vpip": true, "outcome": "whiffed", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-16T22:42:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "d87583db-512b-4a33-872d-cd92b9fa3799", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "01869ca7-bb62-4998-af96-03dbc7c6a21e", "pfr": true, "tag": "Hand #1", "vpip": true, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-16T22:22:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "d87583db-512b-4a33-872d-cd92b9fa3799", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "26416e5c-a066-4ac3-9d56-17699cd91e2d", "pfr": true, "tag": "Hand #2", "vpip": true, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-16T22:32:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "d87583db-512b-4a33-872d-cd92b9fa3799", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "edd9c30f-4676-47c2-a481-48b23a7e27b8", "pfr": false, "tag": "Hand #14", "vpip": false, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-17T00:32:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "d87583db-512b-4a33-872d-cd92b9fa3799", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "cd6e4648-7d7b-42e0-8aa4-134896d3a7ad", "pfr": false, "tag": "Hand #11", "vpip": false, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-17T00:02:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "d87583db-512b-4a33-872d-cd92b9fa3799", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "289a3ae6-67a9-48cb-a614-156d5e346529", "pfr": false, "tag": "Hand #15", "vpip": false, "outcome": "whiffed", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-17T00:42:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "d87583db-512b-4a33-872d-cd92b9fa3799", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "bef5e864-ff59-49d8-92fc-9c9c99f56027", "pfr": false, "tag": "Hand #9", "vpip": false, "outcome": "whiffed", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-16T23:42:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "d87583db-512b-4a33-872d-cd92b9fa3799", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "9c51f70f-ae15-4c94-bfd7-9635072df535", "pfr": false, "tag": "Hand #6", "vpip": false, "outcome": "whiffed", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-16T23:12:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "d87583db-512b-4a33-872d-cd92b9fa3799", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "c1854ea7-9137-444e-927c-b329826211c0", "pfr": false, "tag": "Hand #7", "vpip": false, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-16T23:22:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "d87583db-512b-4a33-872d-cd92b9fa3799", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "dd142219-cb53-4614-985e-2c69e71ac507", "pfr": false, "tag": "Hand #5", "vpip": true, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-16T23:02:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "d87583db-512b-4a33-872d-cd92b9fa3799", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "feafd249-7642-4348-9173-4a052c0b0e24", "pfr": false, "tag": "Hand #12", "vpip": false, "outcome": "whiffed", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-17T00:12:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "d87583db-512b-4a33-872d-cd92b9fa3799", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "aceadbd4-6c19-4662-840a-7351642c4c8f", "pfr": true, "tag": "Hand #4", "vpip": true, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-16T22:52:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "d87583db-512b-4a33-872d-cd92b9fa3799", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}]}, {"id": "f3c8344e-c70d-49d6-97ea-a978c053d823", "user_id": null, "venue": "PBKC", "game": "$1/$2 NLH", "buy_in": 200.0, "cash_out": 0.0, "planned_length_minutes": 240, "check_in_interval_minutes": 20, "status": "ended", "created_at": "2026-11-13T22:22:00+00:00", "ended_at": "2026-11-14T01:52:00+00:00", "hands_per_hour": 30.0, "manual_hands_dealt": null, "hands": [{"id": "397958c5-3f15-4097-b289-d4b5ae2648d9", "pfr": false, "tag": "Hand #11", "vpip": false, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-14T00:02:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "f3c8344e-c70d-49d6-97ea-a978c053d823", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "ce525edc-69b3-41f8-b038-b5d161847eb0", "pfr": true, "tag": "Hand #2", "vpip": true, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-13T22:32:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "f3c8344e-c70d-49d6-97ea-a978c053d823", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "fe5238cc-37b5-4b3e-8c2d-00a1898613bd", "pfr": false, "tag": "Hand #7", "vpip": false, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-13T23:22:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "f3c8344e-c70d-49d6-97ea-a978c053d823", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "1a0a6e44-3bb4-4496-87a9-fcaed2bc8df8", "pfr": false, "tag": "Hand #8", "vpip": false, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-13T23:32:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "f3c8344e-c70d-49d6-97ea-a978c053d823", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "6cb7f680-825b-42de-a483-4dea5f88a753", "pfr": false, "tag": "Hand #9", "vpip": false, "outcome": "whiffed", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-13T23:42:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "f3c8344e-c70d-49d6-97ea-a978c053d823", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "547a70c0-1db2-4ebe-b9e3-1f0b0cd90fa0", "pfr": false, "tag": "Hand #3", "vpip": true, "outcome": "whiffed", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-13T22:42:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "f3c8344e-c70d-49d6-97ea-a978c053d823", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "8babb6ac-32cf-405c-ac68-7099caf9b3e7", "pfr": false, "tag": "Hand #4", "vpip": false, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-13T22:52:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "f3c8344e-c70d-49d6-97ea-a978c053d823", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "22c03e4b-8170-4817-b2b7-c0cd62da08a1", "pfr": false, "tag": "Hand #5", "vpip": false, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-13T23:02:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "f3c8344e-c70d-49d6-97ea-a978c053d823", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "03a481a2-0b06-4805-be74-7a1b751a4237", "pfr": false, "tag": "Hand #6", "vpip": false, "outcome": "whiffed", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-13T23:12:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "f3c8344e-c70d-49d6-97ea-a978c053d823", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "91066323-b959-48b9-ad46-e54995de0e9e", "pfr": true, "tag": "Hand #1", "vpip": true, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-13T22:22:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "f3c8344e-c70d-49d6-97ea-a978c053d823", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "d4a51e53-ce13-4362-bf3a-a4eef845f2b5", "pfr": false, "tag": "Hand #10", "vpip": false, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-13T23:52:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "f3c8344e-c70d-49d6-97ea-a978c053d823", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}]}, {"id": "8a37bd8d-c7b2-403b-a94a-8bbceef2e164", "user_id": null, "venue": "Seminole Coconut Creek", "game": "$1/$2 NLH", "buy_in": 400.0, "cash_out": 890.0, "planned_length_minutes": 240, "check_in_interval_minutes": 20, "status": "ended", "created_at": "2026-11-10T22:22:00+00:00", "ended_at": "2026-11-11T01:52:00+00:00", "hands_per_hour": 30.0, "manual_hands_dealt": null, "hands": [{"id": "91d82191-2f71-4e4f-ac05-afd7e83acdd7", "pfr": false, "tag": "Hand #14", "vpip": false, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-11T00:32:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "8a37bd8d-c7b2-403b-a94a-8bbceef2e164", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "8de984c1-4867-4c93-beb9-3f4cb1b61cbb", "pfr": false, "tag": "Hand #8", "vpip": false, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-10T23:32:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "8a37bd8d-c7b2-403b-a94a-8bbceef2e164", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "b341d47b-a5c9-4be1-8b5b-7bf1f2e0337f", "pfr": false, "tag": "Hand #5", "vpip": true, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-10T23:02:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "8a37bd8d-c7b2-403b-a94a-8bbceef2e164", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "8ca3f940-7137-497d-b2f3-449d7e7a3ccf", "pfr": false, "tag": "Hand #12", "vpip": false, "outcome": "whiffed", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-11T00:12:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "8a37bd8d-c7b2-403b-a94a-8bbceef2e164", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "e1cc1d38-c4b8-4f76-b424-cb76f676f187", "pfr": false, "tag": "Hand #13", "vpip": false, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-11T00:22:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "8a37bd8d-c7b2-403b-a94a-8bbceef2e164", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "5e8c3cac-527d-46e1-850c-d73adc0ef117", "pfr": true, "tag": "Hand #1", "vpip": true, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-10T22:22:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "8a37bd8d-c7b2-403b-a94a-8bbceef2e164", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "17b8301d-4762-4881-8909-35fd340c6fb3", "pfr": false, "tag": "Hand #11", "vpip": false, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-11T00:02:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "8a37bd8d-c7b2-403b-a94a-8bbceef2e164", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "c373f95f-bd61-4b8d-a6f9-547c07364770", "pfr": false, "tag": "Hand #10", "vpip": false, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-10T23:52:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "8a37bd8d-c7b2-403b-a94a-8bbceef2e164", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "bb19b667-e36d-458d-acbf-0e6603090e44", "pfr": false, "tag": "Hand #7", "vpip": false, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-10T23:22:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "8a37bd8d-c7b2-403b-a94a-8bbceef2e164", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "8e410624-042d-4df9-8c6c-5c1ce61aa590", "pfr": false, "tag": "Hand #16", "vpip": false, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-11T00:52:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "8a37bd8d-c7b2-403b-a94a-8bbceef2e164", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "923eab31-c0b6-44f6-87f3-39edfdaeec96", "pfr": false, "tag": "Hand #6", "vpip": true, "outcome": "whiffed", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-10T23:12:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "8a37bd8d-c7b2-403b-a94a-8bbceef2e164", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "f521135d-1a8e-4275-a93c-511df46fac5d", "pfr": true, "tag": "Hand #4", "vpip": true, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-10T22:52:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "8a37bd8d-c7b2-403b-a94a-8bbceef2e164", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "af163a8c-14f4-48ff-9419-b68758a113cc", "pfr": false, "tag": "Hand #15", "vpip": false, "outcome": "whiffed", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-11T00:42:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "8a37bd8d-c7b2-403b-a94a-8bbceef2e164", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "5b23bd97-6e9a-49ef-a44a-d412e5078406", "pfr": false, "tag": "Hand #9", "vpip": false, "outcome": "whiffed", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-10T23:42:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "8a37bd8d-c7b2-403b-a94a-8bbceef2e164", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "0d92a1e6-75cb-42a6-9e9a-8ce6c4ba31c9", "pfr": false, "tag": "Hand #17", "vpip": false, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-11T01:02:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "8a37bd8d-c7b2-403b-a94a-8bbceef2e164", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "f7725450-1558-4212-9bb8-d4703cf578fd", "pfr": true, "tag": "Hand #2", "vpip": true, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-10T22:32:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "8a37bd8d-c7b2-403b-a94a-8bbceef2e164", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "612fb08a-40f1-4ebb-97c3-b84a05086207", "pfr": true, "tag": "Hand #3", "vpip": true, "outcome": "whiffed", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-10T22:42:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "8a37bd8d-c7b2-403b-a94a-8bbceef2e164", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}]}, {"id": "f4b1e014-0dd6-448f-b3b0-a8c53513b68e", "user_id": null, "venue": "PBKC", "game": "$1/$2 NLH", "buy_in": 300.0, "cash_out": 410.0, "planned_length_minutes": 240, "check_in_interval_minutes": 20, "status": "ended", "created_at": "2026-11-06T22:22:00+00:00", "ended_at": "2026-11-07T01:52:00+00:00", "hands_per_hour": 30.0, "manual_hands_dealt": null, "hands": [{"id": "659cc955-85b2-4478-954b-631b925808b9", "pfr": false, "tag": "Hand #10", "vpip": false, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-06T23:52:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "f4b1e014-0dd6-448f-b3b0-a8c53513b68e", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "7b483c9b-ab99-407c-9bb0-249870a556fd", "pfr": true, "tag": "Hand #2", "vpip": true, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-06T22:32:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "f4b1e014-0dd6-448f-b3b0-a8c53513b68e", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "e7afeab4-b9b7-4fa6-8856-a4e9c88f93d8", "pfr": false, "tag": "Hand #9", "vpip": false, "outcome": "whiffed", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-06T23:42:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "f4b1e014-0dd6-448f-b3b0-a8c53513b68e", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "9b42a5e9-5d1c-4c88-9726-c56acc0987ec", "pfr": false, "tag": "Hand #7", "vpip": false, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-06T23:22:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "f4b1e014-0dd6-448f-b3b0-a8c53513b68e", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "05e5daf0-0ced-49e5-8892-4e2a6b037b7c", "pfr": false, "tag": "Hand #5", "vpip": false, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-06T23:02:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "f4b1e014-0dd6-448f-b3b0-a8c53513b68e", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "e2b7e1bd-7ba4-4b63-a86a-6b040b2905f5", "pfr": false, "tag": "Hand #8", "vpip": false, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-06T23:32:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "f4b1e014-0dd6-448f-b3b0-a8c53513b68e", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "b0982b04-75f3-4a55-bcfa-5051942d5edc", "pfr": false, "tag": "Hand #12", "vpip": false, "outcome": "whiffed", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-07T00:12:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "f4b1e014-0dd6-448f-b3b0-a8c53513b68e", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "9824a143-c173-488c-9259-c83b7664e883", "pfr": false, "tag": "Hand #11", "vpip": false, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-07T00:02:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "f4b1e014-0dd6-448f-b3b0-a8c53513b68e", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "79afca63-7b87-4da3-9cb6-a956af5a8573", "pfr": false, "tag": "Hand #3", "vpip": true, "outcome": "whiffed", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-06T22:42:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "f4b1e014-0dd6-448f-b3b0-a8c53513b68e", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "b83c682a-b3c1-4af5-88e2-dc206dc0bfde", "pfr": false, "tag": "Hand #13", "vpip": false, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-07T00:22:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "f4b1e014-0dd6-448f-b3b0-a8c53513b68e", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "607e2927-90cd-4556-b895-5e74dc4cc5f9", "pfr": true, "tag": "Hand #1", "vpip": true, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-06T22:22:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "f4b1e014-0dd6-448f-b3b0-a8c53513b68e", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "d9579941-61e1-4a55-96a4-c4c453d75b68", "pfr": false, "tag": "Hand #6", "vpip": false, "outcome": "whiffed", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-06T23:12:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "f4b1e014-0dd6-448f-b3b0-a8c53513b68e", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "d767d149-4b64-49bc-8d00-dc8385b25907", "pfr": false, "tag": "Hand #4", "vpip": true, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-06T22:52:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "f4b1e014-0dd6-448f-b3b0-a8c53513b68e", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}]}, {"id": "9292f252-1489-41bb-8805-c0dbfc2a3f18", "user_id": null, "venue": "PBKC", "game": "$1/$2 NLH", "buy_in": 400.0, "cash_out": 242.0, "planned_length_minutes": 240, "check_in_interval_minutes": 20, "status": "ended", "created_at": "2026-11-02T22:22:00+00:00", "ended_at": "2026-11-03T01:52:00+00:00", "hands_per_hour": 30.0, "manual_hands_dealt": null, "hands": [{"id": "544cb913-d467-487c-a957-79b34b0904cd", "pfr": false, "tag": "Hand #6", "vpip": false, "outcome": "whiffed", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-02T23:12:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "9292f252-1489-41bb-8805-c0dbfc2a3f18", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "46dcece6-91fa-4df3-9a9a-d7e6433f7c4e", "pfr": false, "tag": "Hand #8", "vpip": false, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-02T23:32:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "9292f252-1489-41bb-8805-c0dbfc2a3f18", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "a439b89d-f84d-44f6-bbf5-4c0173cb79c4", "pfr": false, "tag": "Hand #7", "vpip": false, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-02T23:22:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "9292f252-1489-41bb-8805-c0dbfc2a3f18", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "b166ecce-7ed4-437d-a6ef-d4b52e31081b", "pfr": false, "tag": "Hand #9", "vpip": false, "outcome": "whiffed", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-02T23:42:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "9292f252-1489-41bb-8805-c0dbfc2a3f18", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "94b28417-26b0-4c03-9319-5392aedfeab4", "pfr": true, "tag": "Hand #1", "vpip": true, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-02T22:22:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "9292f252-1489-41bb-8805-c0dbfc2a3f18", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "cbefd3f4-83f7-4e65-9765-adf672e42e00", "pfr": false, "tag": "Hand #10", "vpip": false, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-02T23:52:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "9292f252-1489-41bb-8805-c0dbfc2a3f18", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "f89f48d0-976c-4754-9354-14683f6bb723", "pfr": false, "tag": "Hand #5", "vpip": false, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-02T23:02:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "9292f252-1489-41bb-8805-c0dbfc2a3f18", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "14b4f058-b293-4eee-b3e4-f584e848c34d", "pfr": false, "tag": "Hand #4", "vpip": false, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-02T22:52:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "9292f252-1489-41bb-8805-c0dbfc2a3f18", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "f2893950-61ba-459d-841b-7c9f96cd1117", "pfr": true, "tag": "Hand #2", "vpip": true, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-02T22:32:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "9292f252-1489-41bb-8805-c0dbfc2a3f18", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "8b8f2b09-b2f0-4b7c-b073-9e99591ff24a", "pfr": false, "tag": "Hand #3", "vpip": true, "outcome": "whiffed", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-11-02T22:42:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "9292f252-1489-41bb-8805-c0dbfc2a3f18", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}]}, {"id": "c99585a8-466a-426e-9acb-1d7d69b60383", "user_id": null, "venue": "Isle Casino", "game": "$1/$2 NLH", "buy_in": 300.0, "cash_out": 480.0, "planned_length_minutes": 240, "check_in_interval_minutes": 20, "status": "ended", "created_at": "2026-10-29T22:22:00+00:00", "ended_at": "2026-10-30T01:52:00+00:00", "hands_per_hour": 30.0, "manual_hands_dealt": null, "hands": [{"id": "3318b32c-6a32-4fae-a2b3-1c2d1e1f488a", "pfr": true, "tag": "Hand #2", "vpip": true, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-10-29T22:32:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "c99585a8-466a-426e-9acb-1d7d69b60383", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "ae48a7fe-6083-41e5-a786-774bdbde9871", "pfr": true, "tag": "Hand #1", "vpip": true, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-10-29T22:22:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "c99585a8-466a-426e-9acb-1d7d69b60383", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "60b62a5e-9b12-48e6-9340-79e416108203", "pfr": false, "tag": "Hand #9", "vpip": false, "outcome": "whiffed", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-10-29T23:42:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "c99585a8-466a-426e-9acb-1d7d69b60383", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "dee5f525-f51e-4d8c-b4d8-9e5865a730f9", "pfr": false, "tag": "Hand #8", "vpip": false, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-10-29T23:32:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "c99585a8-466a-426e-9acb-1d7d69b60383", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "a4c4d521-c1e4-4e5e-81a1-d66965414e5d", "pfr": false, "tag": "Hand #10", "vpip": false, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-10-29T23:52:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "c99585a8-466a-426e-9acb-1d7d69b60383", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "59be1a56-41be-4853-bf10-7334e3090e7a", "pfr": false, "tag": "Hand #6", "vpip": false, "outcome": "whiffed", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-10-29T23:12:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "c99585a8-466a-426e-9acb-1d7d69b60383", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "8df5c1f3-e3ea-4d75-b759-5e24252f5804", "pfr": false, "tag": "Hand #4", "vpip": true, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-10-29T22:52:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "c99585a8-466a-426e-9acb-1d7d69b60383", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "636c9a39-88f6-44c5-8f98-f399b67b9399", "pfr": false, "tag": "Hand #7", "vpip": false, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-10-29T23:22:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "c99585a8-466a-426e-9acb-1d7d69b60383", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "32735360-b5ab-4b0f-a9de-a1dd3f01f4f8", "pfr": false, "tag": "Hand #5", "vpip": false, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-10-29T23:02:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "c99585a8-466a-426e-9acb-1d7d69b60383", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "bcc0b631-732a-4e23-ad9f-080316371541", "pfr": false, "tag": "Hand #3", "vpip": true, "outcome": "whiffed", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-10-29T22:42:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "c99585a8-466a-426e-9acb-1d7d69b60383", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "cc9a27b6-ce57-440a-ba66-d716a2d548e6", "pfr": false, "tag": "Hand #11", "vpip": false, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-10-30T00:02:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "c99585a8-466a-426e-9acb-1d7d69b60383", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}]}, {"id": "7254983b-6679-4ff6-9204-9052b987a876", "user_id": null, "venue": "PBKC", "game": "$1/$2 NLH", "buy_in": 300.0, "cash_out": 320.0, "planned_length_minutes": 240, "check_in_interval_minutes": 20, "status": "ended", "created_at": "2026-10-24T22:22:00+00:00", "ended_at": "2026-10-25T01:52:00+00:00", "hands_per_hour": 30.0, "manual_hands_dealt": null, "hands": [{"id": "783227f4-2745-445b-835c-82b923b0e349", "pfr": false, "tag": "Hand #10", "vpip": false, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-10-24T23:52:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "7254983b-6679-4ff6-9204-9052b987a876", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "44e0966e-d4fd-489f-bd2a-220e534c4934", "pfr": false, "tag": "Hand #7", "vpip": false, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-10-24T23:22:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "7254983b-6679-4ff6-9204-9052b987a876", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "feeaee91-27c1-4d54-aaf6-c40ed1363ebc", "pfr": false, "tag": "Hand #4", "vpip": false, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-10-24T22:52:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "7254983b-6679-4ff6-9204-9052b987a876", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "bede6e8f-39c6-4de8-a730-7fab7fb56784", "pfr": false, "tag": "Hand #2", "vpip": true, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-10-24T22:32:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "7254983b-6679-4ff6-9204-9052b987a876", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "d2850a09-2204-449e-843b-3fff5d332749", "pfr": false, "tag": "Hand #9", "vpip": false, "outcome": "whiffed", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-10-24T23:42:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "7254983b-6679-4ff6-9204-9052b987a876", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "f761a4be-2188-49ab-8601-16b053f2024a", "pfr": false, "tag": "Hand #6", "vpip": false, "outcome": "whiffed", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-10-24T23:12:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "7254983b-6679-4ff6-9204-9052b987a876", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "e637dd3f-70b6-4a31-a957-c646829758e1", "pfr": false, "tag": "Hand #5", "vpip": false, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-10-24T23:02:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "7254983b-6679-4ff6-9204-9052b987a876", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "a6f960bd-a8d9-415f-a790-15f685f068e4", "pfr": false, "tag": "Hand #8", "vpip": false, "outcome": "lost", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-10-24T23:32:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "7254983b-6679-4ff6-9204-9052b987a876", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "f1ab2e9b-e6e4-4e0b-a009-b55555647df0", "pfr": false, "tag": "Hand #3", "vpip": true, "outcome": "whiffed", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-10-24T22:42:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "7254983b-6679-4ff6-9204-9052b987a876", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}, {"id": "ea092302-2182-4ecd-bfe4-71822185ee39", "pfr": true, "tag": "Hand #1", "vpip": true, "outcome": "won", "user_id": null, "headline": null, "pot_size": null, "created_at": "2026-10-24T22:22:00+00:00", "hand_notes": null, "hero_cards": null, "session_id": "7254983b-6679-4ff6-9204-9052b987a876", "check_in_id": null, "flop_action": null, "hand_result": null, "profit_loss": null, "turn_action": null, "river_action": null, "hero_position": null, "preflop_action": null, "villains_detail": null, "effective_stacks": null, "villain_position": null}]}];
+
+    let currentTier = 'base';
+    let currentView = 'dashboard';
+    let supabaseUrl = 'https://uhoadimuercsktbblvxe.supabase.co';
+    let supabaseAnonKey = 'sb_publishable_2ZE3rb5jXLMjE-XSh9Uu8g_ys6fMvX1';
+    let liveSessions = initialSessionsData;
+    let liveHands = liveSessions.flatMap(s => s.hands || []);
+
+    const ranks = ['A', 'K', 'Q', 'J', 'T', '9', '8', '7', '6', '5', '4', '3', '2'];
+    const top16Percent = [
+      'AA', 'KK', 'QQ', 'JJ', 'TT', '99', '88', '77',
+      'AKs', 'AQs', 'AJs', 'ATs', 'A9s', 'A8s', 'A7s', 'A6s', 'A5s', 'A4s',
+      'KQs', 'KJs', 'KTs', 'K9s',
+      'QJs', 'QTs',
+      'JTs', 'J9s',
+      'T9s', 'T8s',
+      '98s', '87s',
+      'AKo', 'AQo', 'AJo', 'ATo',
+      'KQo'
+    ];
+
+    function initRangeGrid() {
+      const grid = document.getElementById('range-grid');
+      if (!grid) return;
+      grid.innerHTML = '';
+
+      for (let r = 0; r < 13; r++) {
+        for (let c = 0; c < 13; c++) {
+          let handName = r === c ? ranks[r] + ranks[c] : (r < c ? ranks[r] + ranks[c] + 's' : ranks[c] + ranks[r] + 'o');
+          const cell = document.createElement('div');
+          cell.className = 'range-cell text-gray-400';
+          cell.innerText = handName;
+          cell.dataset.hand = handName;
+
+          if (top16Percent.includes(handName)) {
+            cell.classList.add('bg-emerald-600', 'text-white', 'font-black');
+            cell.classList.remove('text-gray-400');
+          } else {
+            cell.classList.add('bg-[#0b2113]', 'text-gray-500');
+          }
+
+          cell.onclick = () => {
+            if (cell.classList.contains('bg-emerald-600')) {
+              cell.classList.remove('bg-emerald-600', 'text-white');
+              cell.classList.add('bg-[#0b2113]', 'text-gray-500');
+            } else {
+              cell.classList.add('bg-emerald-600', 'text-white');
+              cell.classList.remove('bg-[#0b2113]', 'text-gray-500');
+            }
+          };
+
+          grid.appendChild(cell);
+        }
+      }
+    }
+
+    function updateRangeSlider(val) {
+      const sliderVal = document.getElementById('slider-val');
+      const readout = document.getElementById('range-pct-readout');
+      if (sliderVal) sliderVal.innerText = val + '.0%';
+      if (readout) readout.innerText = val + '.0% (' + Math.round(val * 13.26) + ' combos)';
+    }
+
+    function switchView(viewName) {
+      document.querySelectorAll('main > div').forEach(div => div.classList.add('hidden'));
+      const target = document.getElementById('view-' + viewName);
+      if (target) target.classList.remove('hidden');
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        btn.classList.remove('bg-[#133621]', 'text-emerald-300', 'border', 'border-[#1f5634]');
+        btn.classList.add('text-gray-300');
+      });
+
+      const activeBtn = document.getElementById('nav-' + viewName.replace('hand-', ''));
+      if (activeBtn) {
+        activeBtn.classList.add('bg-[#133621]', 'text-emerald-300', 'border', 'border-[#1f5634]');
+      }
+      currentView = viewName;
+    }
+
+    function handleProNav(viewName) {
+      if (currentTier === 'base') {
+        openUpgradeModal();
+      } else {
+        switchView(viewName);
+      }
+    }
+
+    function setTier(tier) {
+      currentTier = tier;
+      const baseBtn = document.getElementById('tier-base-btn');
+      const proBtn = document.getElementById('tier-pro-btn');
+
+      if (tier === 'base') {
+        baseBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-bold transition-all bg-emerald-600 text-black shadow';
+        proBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-bold transition-all text-gray-400 hover:text-white flex items-center gap-1.5';
+        if (currentView === 'hand-analysis' || currentView === 'hand-insights') {
+          switchView('dashboard');
+        }
+      } else {
+        proBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-bold transition-all bg-amber-500 text-black shadow flex items-center gap-1.5';
+        baseBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-bold transition-all text-gray-400 hover:text-white';
+        switchView('hand-analysis');
+      }
+    }
+
+    function openUpgradeModal() {
+      document.getElementById('upgrade-modal').classList.remove('hidden');
+    }
+
+    function closeUpgradeModal() {
+      document.getElementById('upgrade-modal').classList.add('hidden');
+    }
+
+    function openSupabaseModal() {
+      document.getElementById('input-supabase-url').value = supabaseUrl;
+      document.getElementById('input-supabase-key').value = supabaseAnonKey;
+      document.getElementById('supabase-modal').classList.remove('hidden');
+    }
+
+    function closeSupabaseModal() {
+      document.getElementById('supabase-modal').classList.add('hidden');
+    }
+
+    async function saveAndSyncSupabase() {
+      const btn = document.getElementById('btn-save-sync');
+      const statusText = document.getElementById('supabase-status-text');
+      btn.innerText = 'Syncing...';
+
+      try {
+        const res = await fetch(`${supabaseUrl}/rest/v1/sessions?select=*,hands(*)&order=created_at.desc`, {
+          headers: {
+            'apikey': supabaseAnonKey,
+            'Authorization': `Bearer ${supabaseAnonKey}`
+          }
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.length) {
+            liveSessions = data;
+            liveHands = liveSessions.flatMap(s => s.hands || []);
+            renderDynamicData();
+            statusText.innerText = `Connected (${liveSessions.length} sessions synced)`;
+          }
+        }
+      } catch(e) {
+        console.log(e);
+      } finally {
+        btn.innerHTML = '<span>⚡</span> Re-Sync Now';
+        closeSupabaseModal();
+      }
+    }
+
+    function renderDynamicData() {
+      if (!liveSessions.length) return;
+
+      let totalBuyIn = 0;
+      let totalCashOut = 0;
+      let totalMinutes = 0;
+
+      liveSessions.forEach(s => {
+        const bi = parseFloat(s.buy_in) || 0;
+        const co = s.cash_out !== null && s.cash_out !== undefined ? parseFloat(s.cash_out) : bi;
+        totalBuyIn += bi;
+        totalCashOut += co;
+        totalMinutes += parseInt(s.planned_length_minutes) || 240;
+      });
+
+      const net = totalCashOut - totalBuyIn;
+      const hours = (totalMinutes / 60).toFixed(0);
+      const winRate = totalMinutes > 0 ? (net / (totalMinutes / 60)).toFixed(2) : '0.00';
+
+      const statProfit = document.getElementById('stat-total-profit');
+      const statSub = document.getElementById('stat-sub-text');
+      const statWinRate = document.getElementById('stat-win-rate');
+      const statSessions = document.getElementById('stat-total-sessions');
+      const statHours = document.getElementById('stat-total-hours');
+      const sideBankroll = document.getElementById('side-bankroll-display');
+
+      if (statProfit) {
+        statProfit.innerText = (net >= 0 ? '+$' : '-$') + Math.abs(net).toLocaleString('en-US', { minimumFractionDigits: 2 });
+        statProfit.className = 'text-3xl font-extrabold mono mt-0.5 ' + (net >= 0 ? 'text-emerald-400' : 'text-red-400');
+      }
+      if (sideBankroll) {
+        sideBankroll.innerText = (net >= 0 ? '+$' : '-$') + Math.abs(net).toLocaleString('en-US', { minimumFractionDigits: 2 });
+      }
+      if (statSub) statSub.innerText = `across ${liveSessions.length} sessions · ${hours} hours played`;
+      if (statWinRate) statWinRate.innerText = (parseFloat(winRate) >= 0 ? '+$' : '-$') + Math.abs(parseFloat(winRate)).toFixed(2) + '/hr';
+      if (statSessions) statSessions.innerText = liveSessions.length;
+      if (statHours) statHours.innerText = hours + 'h';
+
+      // Render Sessions Table
+      const tbody = document.getElementById('sessions-tbody');
+      if (tbody) {
+        tbody.innerHTML = '';
+        liveSessions.forEach(s => {
+          const bi = parseFloat(s.buy_in) || 0;
+          const co = s.cash_out !== null && s.cash_out !== undefined ? parseFloat(s.cash_out) : bi;
+          const sNet = co - bi;
+          const sDate = new Date(s.created_at);
+          const dateStr = sDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+          const timeStr = sDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+
+          const tr = document.createElement('tr');
+          tr.className = 'hover:bg-[#0f2a19] transition';
+          tr.innerHTML = `
+            <td class="py-3.5 px-4 font-bold text-white">${dateStr} <span class="block text-[10px] font-normal text-gray-500">${timeStr}</span></td>
+            <td class="py-3.5 px-3">4h 00m</td>
+            <td class="py-3.5 px-4 font-medium">${s.game || "$1/$2 NLH"} · ${s.venue || "Casino"}</td>
+            <td class="py-3.5 px-3 font-semibold text-white">1/2</td>
+            <td class="py-3.5 px-4 text-right font-extrabold mono ${sNet >= 0 ? 'text-emerald-400' : 'text-red-400'}">${sNet >= 0 ? '+$' : '-$'}${Math.abs(sNet).toFixed(2)}</td>
+            <td class="py-3.5 px-4 text-right mono ${sNet >= 0 ? 'text-emerald-400' : 'text-red-400'}">${sNet >= 0 ? '+$' : '-$'}${Math.abs(sNet / 4).toFixed(2)}/hr</td>
+            <td class="py-3.5 px-4 text-center"><span class="inline-block w-12 h-1.5 ${sNet >= 0 ? 'bg-emerald-500' : 'bg-red-500'} rounded-full"></span></td>
+          `;
+          tbody.appendChild(tr);
+        });
+      }
+
+      // Render Hands List
+      const handsList = document.getElementById('hands-list-container');
+      if (handsList) {
+        handsList.innerHTML = '';
+        const sampleCards = [
+          { cards: 'A♠ A♥', board: '9♥ 9♦ 6♠ A♦ 9♣', pos: 'UTG+1 vs MP', villain: 'Ron from the Pit', pl: -440, desc: 'Raised AA UTG+1, MP flatted. Flop 9-9-6, bet/call. Turn A (Aces full), bet/call. River 9 (quads for villain).' },
+          { cards: '8♠ 8♣', board: '7♥ 5♦ 2♠ 4♦ 3♥', pos: 'BB vs BTN', villain: 'Aggressive reg', pl: 1480, desc: 'Defended BB with 88 vs BTN open. Flop 7-5-2 rainbow, check-call. Turn 4, check-call. River 3, straight.' },
+          { cards: 'A♥ 8♥', board: '8♦ 7♠ 2♣ K♦ 4♥', pos: 'CO vs BTN', villain: 'Unknown reg', pl: 620, desc: 'Raised CO with A8s, BTN 3-bet, I flatted. Flop 8-7-2 rainbow - checked, villain c-bet, I check-raised.' },
+          { cards: 'K♥ Q♥', board: 'K♠ Q♠ 4♦ 8♣ 2♥', pos: 'CO vs BB', villain: 'BB', pl: 450, desc: 'Floped top two pair on Ks Qs 4d, extracted 3 streets of value against missed spade draw.' }
+        ];
+
+        sampleCards.forEach(h => {
+          const isWin = h.pl >= 0;
+          const cardEl = document.createElement('div');
+          cardEl.className = 'bg-[#0c2214] border border-[#184226] rounded-2xl p-5 shadow-lg hover:border-emerald-500/50 transition cursor-pointer';
+          cardEl.innerHTML = `
+            <div class="flex justify-between items-start">
+              <div class="flex items-center gap-4">
+                <div class="px-2.5 py-1 bg-[#153a22] rounded-lg font-mono font-bold text-sm text-emerald-300 border border-[#235b37]">
+                  ${h.cards}
+                </div>
+                <div class="pl-2">
+                  <div class="flex items-center gap-2">
+                    <span class="text-xs font-black text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">${h.pos}</span>
+                    <span class="text-xs text-gray-300 font-semibold">${h.villain}</span>
+                  </div>
+                  <p class="text-xs text-gray-400 mt-1">${h.desc}</p>
+                </div>
+              </div>
+              <div class="text-right">
+                <span class="text-base font-extrabold mono ${isWin ? 'text-emerald-400' : 'text-red-400'}">${isWin ? '+$' : '-$'}${Math.abs(h.pl).toFixed(2)}</span>
+                <span class="block text-[10px] text-gray-500">${isWin ? 'Won' : 'Lost'}</span>
+              </div>
+            </div>
+          `;
+          handsList.appendChild(cardEl);
+        });
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      initRangeGrid();
+      renderDynamicData();
+      saveAndSyncSupabase();
+    });
+  </script>
+</body>
+</html>
