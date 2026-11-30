@@ -24,6 +24,8 @@
 		TM001015 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = TM002015 /* Assets.xcassets */; };
 		TM001017 /* SessionHandsDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = TM002017 /* SessionHandsDetailView.swift */; };
 		TM001018 /* HandEditSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = TM002018 /* HandEditSheetView.swift */; };
+		TM001019 /* PokerSpeechParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = TM002019 /* PokerSpeechParser.swift */; };
+		TM001020 /* VoiceHandDictationSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = TM002020 /* VoiceHandDictationSheet.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -46,6 +48,8 @@
 		TM002016 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		TM002017 /* SessionHandsDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionHandsDetailView.swift; sourceTree = "<group>"; };
 		TM002018 /* HandEditSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HandEditSheetView.swift; sourceTree = "<group>"; };
+		TM002019 /* PokerSpeechParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PokerSpeechParser.swift; sourceTree = "<group>"; };
+		TM002020 /* VoiceHandDictationSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceHandDictationSheet.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -102,6 +106,7 @@
 			isa = PBXGroup;
 			children = (
 				TM002006 /* NotificationManager.swift */,
+				TM002019 /* PokerSpeechParser.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -117,6 +122,7 @@
 				TM002012 /* SessionHistoryView.swift */,
 				TM002017 /* SessionHandsDetailView.swift */,
 				TM002018 /* HandEditSheetView.swift */,
+				TM002020 /* VoiceHandDictationSheet.swift */,
 				TM000016 /* Components */,
 			);
 			path = Views;
@@ -233,6 +239,8 @@
 				TM001014 /* ChipIconView.swift in Sources */,
 				TM001017 /* SessionHandsDetailView.swift in Sources */,
 				TM001018 /* HandEditSheetView.swift in Sources */,
+				TM001019 /* PokerSpeechParser.swift in Sources */,
+				TM001020 /* VoiceHandDictationSheet.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

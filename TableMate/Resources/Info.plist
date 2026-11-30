@@ -42,7 +42,9 @@
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
 	</array>
-	<key>UIViewControllerBasedStatusBarAppearance</key>
-	<false/>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Table Mate uses speech recognition to convert your spoken hands into structured poker hand histories.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Table Mate uses your microphone so you can dictate poker hand details hands-free.</string>
 </dict>
 </plist>

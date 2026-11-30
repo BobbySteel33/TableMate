@@ -24,6 +24,7 @@ public struct HandEditSheetView: View {
     @State private var riverAction: String = ""
     @State private var handResult: String = ""
     @State private var handNotes: String = ""
+    @State private var showingVoiceDictation: Bool = false
 
     private let positions = ["UTG", "UTG+1", "MP", "LJ", "HJ", "CO", "BTN", "SB", "BB"]
 
@@ -35,12 +36,35 @@ public struct HandEditSheetView: View {
     public var body: some View {
         NavigationStack {
             ZStack {
-                Color(red: 0.96, green: 0.95, blue: 0.93)
+                // TableMate Basic Signature Dark Felt Gradient
+                PokerTheme.feltGradient
                     .ignoresSafeArea()
 
                 Form {
+                    // Voice Dictate Quick Button Section
+                    Section {
+                        Button(action: {
+                            showingVoiceDictation = true
+                        }) {
+                            HStack(spacing: 10) {
+                                Image(systemName: "mic.fill")
+                                    .foregroundColor(PokerTheme.winGold)
+                                    .font(.system(size: 15, weight: .bold))
+                                Text("Dictate with Voice (Auto Clean Up)")
+                                    .font(.system(size: 14, weight: .bold))
+                                    .foregroundColor(PokerTheme.textPrimary)
+                                Spacer()
+                                Image(systemName: "wand.and.stars")
+                                    .foregroundColor(PokerTheme.winGold)
+                            }
+                            .padding(.vertical, 4)
+                        }
+                    }
+                    .listRowBackground(PokerTheme.cardBackground)
+
                     Section("Headline & Outcome") {
-                        TextField("e.g. Check-raise on the turn takes $74 pot", text: $headline)
+                        TextField("e.g. Check-raise on turn takes $74 pot", text: $headline)
+                            .foregroundColor(PokerTheme.textPrimary)
 
                         Picker("Outcome", selection: $outcome) {
                             ForEach(HandOutcome.allCases, id: \.self) { o in
@@ -52,25 +76,33 @@ public struct HandEditSheetView: View {
                         HStack {
                             Text("Total Pot ($)")
                                 .font(.system(size: 14))
+                                .foregroundColor(PokerTheme.textSecondary)
                             Spacer()
                             TextField("0", text: $potSizeText)
                                 .keyboardType(.numberPad)
                                 .multilineTextAlignment(.trailing)
+                                .foregroundColor(PokerTheme.primaryGreen)
+                                .font(.system(size: 16, weight: .bold))
                         }
 
                         HStack {
-                            Text("Hero Profit/Loss ($)")
+                            Text("Profit / Loss ($)")
                                 .font(.system(size: 14))
+                                .foregroundColor(PokerTheme.textSecondary)
                             Spacer()
                             TextField("+74 or -135", text: $profitLossText)
                                 .keyboardType(.numbersAndPunctuation)
                                 .multilineTextAlignment(.trailing)
+                                .foregroundColor(PokerTheme.winGold)
+                                .font(.system(size: 16, weight: .bold))
                         }
                     }
+                    .listRowBackground(PokerTheme.cardBackground)
 
                     Section("Hero Cards & Positions") {
                         HStack {
                             Text("Hero Position")
+                                .foregroundColor(PokerTheme.textSecondary)
                             Spacer()
                             Picker("", selection: $heroPosition) {
                                 ForEach(positions, id: \.self) { pos in
@@ -78,10 +110,12 @@ public struct HandEditSheetView: View {
                                 }
                             }
                             .pickerStyle(.menu)
+                            .tint(PokerTheme.primaryGreen)
                         }
 
                         HStack {
                             Text("Villain Position")
+                                .foregroundColor(PokerTheme.textSecondary)
                             Spacer()
                             Picker("", selection: $villainPosition) {
                                 ForEach(positions, id: \.self) { pos in
@@ -89,15 +123,18 @@ public struct HandEditSheetView: View {
                                 }
                             }
                             .pickerStyle(.menu)
+                            .tint(PokerTheme.winGold)
                         }
 
-                        VStack(alignment: .leading, spacing: 6) {
+                        VStack(alignment: .leading, spacing: 8) {
                             Text("Hero Cards")
                                 .font(.system(size: 13, weight: .semibold))
+                                .foregroundColor(PokerTheme.textSecondary)
 
                             HStack(spacing: 8) {
                                 TextField("e.g. 5♣ 4♦ or AKs", text: $heroCards)
                                     .font(.system(size: 16, weight: .bold))
+                                    .foregroundColor(PokerTheme.textPrimary)
 
                                 // Quick suit inserters
                                 ForEach(["♠", "♥", "♦", "♣"], id: \.self) { suit in
@@ -106,11 +143,11 @@ public struct HandEditSheetView: View {
                                     }) {
                                         Text(suit)
                                             .font(.system(size: 16, weight: .bold))
-                                            .foregroundColor(suit == "♥" || suit == "♦" ? .red : .primary)
+                                            .foregroundColor(suit == "♥" || suit == "♦" ? PokerTheme.lossRed : .white)
                                             .frame(width: 32, height: 32)
-                                            .background(Color.white)
+                                            .background(PokerTheme.subCardBackground)
                                             .cornerRadius(6)
-                                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.gray.opacity(0.3), lineWidth: 1))
+                                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(PokerTheme.cardBorder, lineWidth: 1))
                                     }
                                     .buttonStyle(.plain)
                                 }
@@ -119,78 +156,95 @@ public struct HandEditSheetView: View {
 
                         HStack {
                             Text("Effective Stacks")
+                                .foregroundColor(PokerTheme.textSecondary)
                                 .font(.system(size: 14))
                             Spacer()
-                            TextField("e.g. $200 or 100bb", text: $effectiveStacksText)
+                            TextField("e.g. $200", text: $effectiveStacksText)
                                 .multilineTextAlignment(.trailing)
+                                .foregroundColor(PokerTheme.textPrimary)
                         }
                     }
+                    .listRowBackground(PokerTheme.cardBackground)
 
                     Section("Villains") {
-                        TextField("e.g. UTG - Stack $250 (raised $7 preflop, bet flop...)", text: $villainsDetail, axis: .vertical)
+                        TextField("e.g. UTG – Stack $250 (raised $7 preflop, bet flop...)", text: $villainsDetail, axis: .vertical)
+                            .foregroundColor(PokerTheme.textPrimary)
                             .lineLimit(2...5)
                     }
+                    .listRowBackground(PokerTheme.cardBackground)
 
                     Section("Street by Street Action") {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("PREFLOP:")
-                                .font(.system(size: 12, weight: .bold))
-                                .foregroundColor(.secondary)
-                            TextField("e.g. UTG raises to $7 / CO calls / Hero (BB) calls $7", text: $preflopAction, axis: .vertical)
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundColor(PokerTheme.winGold)
+                            TextField("e.g. UTG raises to $7 / Hero calls $7", text: $preflopAction, axis: .vertical)
+                                .foregroundColor(PokerTheme.textPrimary)
                                 .lineLimit(2...4)
                         }
 
                         VStack(alignment: .leading, spacing: 4) {
                             Text("FLOP:")
-                                .font(.system(size: 12, weight: .bold))
-                                .foregroundColor(.secondary)
-                            TextField("e.g. Flop ($29) - Q♦ 6♠ 7♣\nUTG bets $10 / Hero calls $10", text: $flopAction, axis: .vertical)
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundColor(PokerTheme.winGold)
+                            TextField("e.g. Flop – Q♦ 6♠ 7♣\nUTG bets $10 / Hero calls $10", text: $flopAction, axis: .vertical)
+                                .foregroundColor(PokerTheme.textPrimary)
                                 .lineLimit(2...5)
                         }
 
                         VStack(alignment: .leading, spacing: 4) {
                             Text("TURN:")
-                                .font(.system(size: 12, weight: .bold))
-                                .foregroundColor(.secondary)
-                            TextField("e.g. Turn ($59) - K♦\nUTG bets $15 / Hero check-raises to $75", text: $turnAction, axis: .vertical)
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundColor(PokerTheme.winGold)
+                            TextField("e.g. Turn – K♦\nUTG bets $15 / Hero check-raises to $75", text: $turnAction, axis: .vertical)
+                                .foregroundColor(PokerTheme.textPrimary)
                                 .lineLimit(2...5)
                         }
 
                         VStack(alignment: .leading, spacing: 4) {
                             Text("RIVER:")
-                                .font(.system(size: 12, weight: .bold))
-                                .foregroundColor(.secondary)
-                            TextField("e.g. River - Not reached (hand ends on turn)", text: $riverAction, axis: .vertical)
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundColor(PokerTheme.winGold)
+                            TextField("e.g. River – Not reached (hand ends on turn)", text: $riverAction, axis: .vertical)
+                                .foregroundColor(PokerTheme.textPrimary)
                                 .lineLimit(2...4)
                         }
                     }
+                    .listRowBackground(PokerTheme.cardBackground)
 
                     Section("Result & Notes") {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("RESULT:")
-                                .font(.system(size: 12, weight: .bold))
-                                .foregroundColor(.secondary)
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundColor(PokerTheme.primaryGreen)
                             TextField("e.g. Hero check-raises to $75 and takes down $74 pot", text: $handResult, axis: .vertical)
+                                .foregroundColor(PokerTheme.textPrimary)
                                 .lineLimit(2...4)
                         }
 
                         VStack(alignment: .leading, spacing: 4) {
                             Text("NOTES:")
-                                .font(.system(size: 12, weight: .bold))
-                                .foregroundColor(.secondary)
-                            TextField("Key takeaways, tells, or review points", text: $handNotes, axis: .vertical)
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundColor(PokerTheme.textSecondary)
+                            TextField("Key tells, reads, or review points", text: $handNotes, axis: .vertical)
+                                .foregroundColor(PokerTheme.textPrimary)
                                 .lineLimit(2...4)
                         }
                     }
+                    .listRowBackground(PokerTheme.cardBackground)
                 }
+                .scrollContentBackground(.hidden)
             }
             .navigationTitle(handToEdit == nil ? "Add Hand Details" : "Edit Hand")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(PokerTheme.cardBackground, for: .navigationBar)
+            .toolbarColorScheme(.dark, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") {
                         dismiss()
                     }
+                    .foregroundColor(PokerTheme.textSecondary)
                 }
 
                 ToolbarItem(placement: .confirmationAction) {
@@ -198,7 +252,13 @@ public struct HandEditSheetView: View {
                         saveHand()
                         dismiss()
                     }
+                    .foregroundColor(PokerTheme.primaryGreen)
                     .fontWeight(.bold)
+                }
+            }
+            .sheet(isPresented: $showingVoiceDictation) {
+                VoiceHandDictationSheet(session: session) { parsed in
+                    applyParsedHand(parsed)
                 }
             }
             .onAppear {
@@ -207,11 +267,30 @@ public struct HandEditSheetView: View {
         }
     }
 
-    private func loadExistingData() {
-        guard let h = handToEdit else {
-            // Default pre-fill from session
-            return
+    private func applyParsedHand(_ parsed: PokerSpeechParser.ParsedPokerHand) {
+        headline = parsed.headline
+        heroPosition = parsed.heroPosition
+        villainPosition = parsed.villainPosition
+        heroCards = parsed.heroCards
+        outcome = parsed.outcome
+        if let pot = parsed.potSize {
+            potSizeText = "\(Int(pot))"
         }
+        if let pl = parsed.profitLoss {
+            profitLossText = pl >= 0 ? "+\(Int(pl))" : "\(Int(pl))"
+        }
+        effectiveStacksText = parsed.effectiveStacks
+        villainsDetail = parsed.villainsDetail
+        preflopAction = parsed.preflopAction
+        flopAction = parsed.flopAction
+        turnAction = parsed.turnAction
+        riverAction = parsed.riverAction
+        handResult = parsed.handResult
+        handNotes = parsed.handNotes
+    }
+
+    private func loadExistingData() {
+        guard let h = handToEdit else { return }
 
         headline = h.headline ?? h.tag
         heroPosition = h.heroPosition ?? "BB"

@@ -11,6 +11,7 @@ public struct SessionHandsDetailView: View {
     @State private var expandedHandIds: Set<UUID> = []
     @State private var handToEdit: Hand?
     @State private var showingAddHandSheet: Bool = false
+    @State private var showingVoiceDictationSheet: Bool = false
     @State private var handToDelete: Hand?
     @State private var showingDeleteAlert: Bool = false
     @State private var copiedToastMessage: String? = nil
@@ -42,16 +43,21 @@ public struct SessionHandsDetailView: View {
     public var body: some View {
         NavigationStack {
             ZStack {
-                // Background matching poker paper / hand history analysis aesthetic
-                Color(red: 0.96, green: 0.95, blue: 0.92)
+                // TableMate Basic Signature Dark Felt Gradient
+                PokerTheme.feltGradient
                     .ignoresSafeArea()
 
                 VStack(spacing: 0) {
-                    // Filter bar
+                    // Filter bar (dark felt themed)
                     filterBar
                         .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
-                        .background(Color(red: 0.93, green: 0.91, blue: 0.88))
+                        .padding(.vertical, 10)
+                        .background(PokerTheme.cardBackground.opacity(0.85))
+
+                    // Voice Dictate Quick Banner
+                    voiceDictateBanner
+                        .padding(.horizontal, 16)
+                        .padding(.top, 10)
 
                     // Hands List
                     ScrollView {
@@ -64,8 +70,8 @@ public struct SessionHandsDetailView: View {
                                 }
                             }
                         }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 14)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
                     }
                 }
 
@@ -75,16 +81,20 @@ public struct SessionHandsDetailView: View {
                         Spacer()
                         HStack(spacing: 8) {
                             Image(systemName: "checkmark.circle.fill")
-                                .foregroundColor(.green)
+                                .foregroundColor(PokerTheme.primaryGreen)
                             Text(msg)
                                 .font(.system(size: 14, weight: .bold))
                                 .foregroundColor(.white)
                         }
                         .padding(.horizontal, 18)
                         .padding(.vertical, 12)
-                        .background(Color.black.opacity(0.88))
+                        .background(PokerTheme.subCardBackground)
                         .cornerRadius(24)
-                        .shadow(radius: 8)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 24)
+                                .stroke(PokerTheme.cardBorder, lineWidth: 1)
+                        )
+                        .shadow(radius: 10)
                         .padding(.bottom, 24)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
@@ -92,26 +102,38 @@ public struct SessionHandsDetailView: View {
             }
             .navigationTitle("Hands Played (\(session.handsCount))")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(PokerTheme.cardBackground, for: .navigationBar)
+            .toolbarColorScheme(.dark, for: .navigationBar)
             .searchable(text: $searchText, prompt: "Search hands, cards, positions")
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button("Done") {
                         dismiss()
                     }
-                    .foregroundColor(Color(red: 0.15, green: 0.45, blue: 0.25))
+                    .foregroundColor(PokerTheme.primaryGreen)
                     .fontWeight(.bold)
                 }
 
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button(action: {
-                        showingAddHandSheet = true
-                    }) {
-                        HStack(spacing: 4) {
-                            Image(systemName: "plus")
-                            Text("Add Hand")
+                    HStack(spacing: 12) {
+                        Button(action: {
+                            showingVoiceDictationSheet = true
+                        }) {
+                            Image(systemName: "mic.fill")
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundColor(PokerTheme.winGold)
                         }
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundColor(Color(red: 0.15, green: 0.45, blue: 0.25))
+
+                        Button(action: {
+                            showingAddHandSheet = true
+                        }) {
+                            HStack(spacing: 4) {
+                                Image(systemName: "plus")
+                                Text("Add Hand")
+                            }
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundColor(PokerTheme.primaryGreen)
+                        }
                     }
                 }
             }
@@ -120,6 +142,37 @@ public struct SessionHandsDetailView: View {
             }
             .sheet(isPresented: $showingAddHandSheet) {
                 HandEditSheetView(session: session, handToEdit: nil)
+            }
+            .sheet(isPresented: $showingVoiceDictationSheet) {
+                VoiceHandDictationSheet(session: session) { parsed in
+                    let newHand = Hand(
+                        sessionId: session.id,
+                        tag: parsed.headline,
+                        vpip: true,
+                        pfr: false,
+                        outcome: parsed.outcome,
+                        createdAt: Date(),
+                        heroPosition: parsed.heroPosition,
+                        villainPosition: parsed.villainPosition,
+                        heroCards: parsed.heroCards,
+                        headline: parsed.headline,
+                        potSize: parsed.potSize,
+                        profitLoss: parsed.profitLoss,
+                        effectiveStacks: parsed.effectiveStacks,
+                        villainsDetail: parsed.villainsDetail,
+                        preflopAction: parsed.preflopAction,
+                        flopAction: parsed.flopAction,
+                        turnAction: parsed.turnAction,
+                        riverAction: parsed.riverAction,
+                        handResult: parsed.handResult,
+                        handNotes: parsed.handNotes
+                    )
+                    newHand.session = session
+                    modelContext.insert(newHand)
+                    session.hands.append(newHand)
+                    try? modelContext.save()
+                    expandedHandIds.insert(newHand.id)
+                }
             }
             .alert("Delete Hand?", isPresented: $showingDeleteAlert) {
                 Button("Delete", role: .destructive) {
@@ -132,12 +185,52 @@ public struct SessionHandsDetailView: View {
                 Text("Are you sure you want to delete this hand record?")
             }
             .onAppear {
-                // Auto-expand the first hand if there is one
                 if let first = session.hands.first, expandedHandIds.isEmpty {
                     expandedHandIds.insert(first.id)
                 }
             }
         }
+    }
+
+    // MARK: - Voice Dictate Quick Banner
+    private var voiceDictateBanner: some View {
+        Button(action: {
+            showingVoiceDictationSheet = true
+        }) {
+            HStack(spacing: 12) {
+                ZStack {
+                    Circle()
+                        .fill(PokerTheme.winGold.opacity(0.18))
+                        .frame(width: 36, height: 36)
+                    Image(systemName: "mic.fill")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundColor(PokerTheme.winGold)
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Talk to Log Hand")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(PokerTheme.textPrimary)
+                    Text("Speak the hand naturally — Table Mate cleans it up into streets")
+                        .font(.system(size: 11))
+                        .foregroundColor(PokerTheme.textSecondary)
+                }
+
+                Spacer()
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundColor(PokerTheme.textMuted)
+            }
+            .padding(12)
+            .background(PokerTheme.cardBackground)
+            .cornerRadius(12)
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(PokerTheme.cardBorder, lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - Filter Bar
@@ -163,17 +256,17 @@ public struct SessionHandsDetailView: View {
                 .font(.system(size: 12, weight: .bold))
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
-                .background(filterOutcome == outcome ? Color(red: 0.18, green: 0.42, blue: 0.22) : Color.white)
-                .foregroundColor(filterOutcome == outcome ? .white : Color(red: 0.25, green: 0.22, blue: 0.18))
+                .background(filterOutcome == outcome ? PokerTheme.primaryGreen : PokerTheme.subCardBackground)
+                .foregroundColor(filterOutcome == outcome ? .black : PokerTheme.textSecondary)
                 .cornerRadius(14)
                 .overlay(
                     RoundedRectangle(cornerRadius: 14)
-                        .stroke(Color.gray.opacity(0.3), lineWidth: filterOutcome == outcome ? 0 : 1)
+                        .stroke(PokerTheme.cardBorder, lineWidth: filterOutcome == outcome ? 0 : 1)
                 )
         }
     }
 
-    // MARK: - Hand Card View (Matching Screenshot Exact Look)
+    // MARK: - Hand Card View (TableMate Dark Casino Felt Theme)
     private func handCardView(hand: Hand) -> some View {
         let isExpanded = expandedHandIds.contains(hand.id)
 
@@ -193,21 +286,21 @@ public struct SessionHandsDetailView: View {
                     HStack(alignment: .top) {
                         Text(styledPokerText(hand.displayTitle))
                             .font(.system(size: 14, weight: .bold))
-                            .foregroundColor(Color(red: 0.12, green: 0.11, blue: 0.10))
+                            .foregroundColor(PokerTheme.textPrimary)
                             .multilineTextAlignment(.leading)
 
                         Spacer(minLength: 8)
 
                         Text(hand.formattedDate)
                             .font(.system(size: 11, weight: .medium))
-                            .foregroundColor(Color(red: 0.45, green: 0.42, blue: 0.38))
+                            .foregroundColor(PokerTheme.textMuted)
                     }
 
                     // Line 2: Subtitle & Cards
                     HStack(alignment: .center) {
-                        Text(hand.displaySubtitle.isEmpty ? "\(session.game) - Live Cash (\(session.venue))" : hand.displaySubtitle)
+                        Text(hand.displaySubtitle.isEmpty ? "\(session.game) · Live Cash (\(session.venue))" : hand.displaySubtitle)
                             .font(.system(size: 11))
-                            .foregroundColor(Color(red: 0.45, green: 0.42, blue: 0.38))
+                            .foregroundColor(PokerTheme.textSecondary)
                             .lineLimit(1)
 
                         Spacer()
@@ -223,30 +316,32 @@ public struct SessionHandsDetailView: View {
             }
             .buttonStyle(.plain)
 
-            // Expanded Hand Details (Exact layout from Screenshot 1)
+            // Expanded Hand Details (Dark Felt Styling)
             if isExpanded {
                 Divider()
-                    .background(Color(red: 0.85, green: 0.82, blue: 0.77))
+                    .background(PokerTheme.cardBorder)
 
                 VStack(alignment: .leading, spacing: 12) {
                     // Stakes & Venue
-                    Text("\(session.game) – Live Cash (\(session.venue))")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(Color(red: 0.15, green: 0.13, blue: 0.12))
+                    HStack {
+                        Text("\(session.game) – Live Cash (\(session.venue))")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundColor(PokerTheme.textPrimary)
+                        Spacer()
+                    }
 
                     // Position / Cards / Stack
                     let pos = hand.heroPosition ?? "Hero"
                     let cards = hand.heroCards ?? "Cards Unknown"
                     let stack = hand.effectiveStacks ?? "Stack Unknown"
                     HStack(spacing: 4) {
-                        Text(pos)
-                        Text("/")
+                        Text(pos).foregroundColor(PokerTheme.textPrimary)
+                        Text("/").foregroundColor(PokerTheme.textMuted)
                         Text(styledPokerText(cards))
-                        Text("/")
-                        Text(stack)
+                        Text("/").foregroundColor(PokerTheme.textMuted)
+                        Text(stack).foregroundColor(PokerTheme.textSecondary)
                     }
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(Color(red: 0.22, green: 0.20, blue: 0.18))
 
                     // VILLAINS
                     if let villains = hand.villainsDetail, !villains.isEmpty {
@@ -275,17 +370,17 @@ public struct SessionHandsDetailView: View {
 
                     // Total Pot
                     if let pot = hand.potSize {
-                        HStack(spacing: 4) {
+                        HStack(spacing: 6) {
                             Text("Total Pot:")
                                 .font(.system(size: 13, weight: .bold))
-                                .foregroundColor(Color(red: 0.15, green: 0.13, blue: 0.12))
+                                .foregroundColor(PokerTheme.textSecondary)
                             Text("$\(Int(pot))")
-                                .font(.system(size: 13, weight: .heavy))
-                                .foregroundColor(Color(red: 0.18, green: 0.42, blue: 0.22))
+                                .font(.system(size: 14, weight: .heavy))
+                                .foregroundColor(PokerTheme.primaryGreen)
                             if let pl = hand.profitLoss {
                                 Text("(\(pl >= 0 ? "+$\(Int(pl))" : "-$\(Int(abs(pl)))"))")
                                     .font(.system(size: 13, weight: .bold))
-                                    .foregroundColor(pl >= 0 ? Color(red: 0.18, green: 0.42, blue: 0.22) : Color(red: 0.75, green: 0.15, blue: 0.15))
+                                    .foregroundColor(pl >= 0 ? PokerTheme.primaryGreen : PokerTheme.lossRed)
                             }
                         }
                     }
@@ -300,68 +395,80 @@ public struct SessionHandsDetailView: View {
                         handDetailSection(title: "NOTES:", content: notes)
                     }
 
-                    // If hand has no details yet (quick logged)
+                    // If hand has no street details yet (quick logged)
                     if hand.villainsDetail == nil && hand.preflopAction == nil && hand.flopAction == nil {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Outcome: \(hand.outcome?.title ?? "Recorded")")
                                 .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(Color(red: 0.45, green: 0.42, blue: 0.38))
-                            Text("Tap 'Edit' below to add board cards, villain details, and street-by-street action.")
+                                .foregroundColor(PokerTheme.textSecondary)
+                            Text("Tap 'Edit' below or use 'Talk to Log Hand' to add full board, action, and villains.")
                                 .font(.system(size: 11))
-                                .foregroundColor(Color(red: 0.55, green: 0.52, blue: 0.48))
+                                .foregroundColor(PokerTheme.textMuted)
                         }
                         .padding(.vertical, 4)
                     }
 
-                    // Action Buttons (Matching Screenshot: Copy as text, Edit, Delete)
+                    // Action Buttons (TableMate Dark Theme: Copy, Edit, Delete)
                     HStack(spacing: 10) {
                         Button(action: {
                             copyHandToClipboard(hand)
                         }) {
-                            Text("Copy as text")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(Color(red: 0.25, green: 0.22, blue: 0.18))
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
-                                .background(Color(red: 0.94, green: 0.93, blue: 0.90))
-                                .cornerRadius(8)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 8)
-                                        .stroke(Color.gray.opacity(0.3), lineWidth: 1)
-                                )
+                            HStack(spacing: 4) {
+                                Image(systemName: "doc.on.doc")
+                                    .font(.system(size: 11))
+                                Text("Copy as text")
+                                    .font(.system(size: 12, weight: .bold))
+                            }
+                            .foregroundColor(PokerTheme.textPrimary)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(PokerTheme.subCardBackground)
+                            .cornerRadius(8)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8)
+                                    .stroke(PokerTheme.cardBorder, lineWidth: 1)
+                            )
                         }
 
                         Button(action: {
                             handToEdit = hand
                         }) {
-                            Text("Edit")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(Color(red: 0.25, green: 0.22, blue: 0.18))
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 6)
-                                .background(Color(red: 0.94, green: 0.93, blue: 0.90))
-                                .cornerRadius(8)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 8)
-                                        .stroke(Color.gray.opacity(0.3), lineWidth: 1)
-                                )
+                            HStack(spacing: 4) {
+                                Image(systemName: "pencil")
+                                    .font(.system(size: 11))
+                                Text("Edit")
+                                    .font(.system(size: 12, weight: .bold))
+                            }
+                            .foregroundColor(PokerTheme.primaryGreen)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 7)
+                            .background(PokerTheme.subCardBackground)
+                            .cornerRadius(8)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8)
+                                    .stroke(PokerTheme.cardBorder, lineWidth: 1)
+                            )
                         }
 
                         Button(action: {
                             handToDelete = hand
                             showingDeleteAlert = true
                         }) {
-                            Text("Delete")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(Color(red: 0.8, green: 0.18, blue: 0.18))
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
-                                .background(Color(red: 0.94, green: 0.93, blue: 0.90))
-                                .cornerRadius(8)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 8)
-                                        .stroke(Color.gray.opacity(0.3), lineWidth: 1)
-                                )
+                            HStack(spacing: 4) {
+                                Image(systemName: "trash")
+                                    .font(.system(size: 11))
+                                Text("Delete")
+                                    .font(.system(size: 12, weight: .bold))
+                            }
+                            .foregroundColor(PokerTheme.lossRed)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(PokerTheme.subCardBackground)
+                            .cornerRadius(8)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8)
+                                    .stroke(PokerTheme.cardBorder, lineWidth: 1)
+                            )
                         }
 
                         Spacer()
@@ -369,27 +476,26 @@ public struct SessionHandsDetailView: View {
                     .padding(.top, 4)
                 }
                 .padding(14)
-                .background(Color(red: 0.99, green: 0.98, blue: 0.97))
+                .background(PokerTheme.feltGreenDeep)
             }
         }
-        .background(Color(red: 0.99, green: 0.98, blue: 0.97))
-        .cornerRadius(10)
+        .background(PokerTheme.cardBackground)
+        .cornerRadius(12)
         .overlay(
-            RoundedRectangle(cornerRadius: 10)
-                .stroke(isExpanded ? Color(red: 0.20, green: 0.45, blue: 0.85) : Color(red: 0.88, green: 0.85, blue: 0.80), lineWidth: isExpanded ? 1.5 : 1)
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(isExpanded ? PokerTheme.primaryGreen.opacity(0.8) : PokerTheme.cardBorder, lineWidth: isExpanded ? 1.5 : 1)
         )
-        .shadow(color: Color.black.opacity(0.03), radius: 3, x: 0, y: 1)
     }
 
     private func handDetailSection(title: String, content: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(title)
                 .font(.system(size: 11, weight: .black))
-                .foregroundColor(Color(red: 0.60, green: 0.48, blue: 0.32))
+                .foregroundColor(PokerTheme.winGold)
 
             Text(styledPokerText(content))
-                .font(.system(size: 13, weight: .regular, design: .default))
-                .foregroundColor(Color(red: 0.18, green: 0.16, blue: 0.14))
+                .font(.system(size: 13, weight: .regular))
+                .foregroundColor(PokerTheme.textPrimary)
                 .lineSpacing(3)
         }
     }
@@ -398,13 +504,13 @@ public struct SessionHandsDetailView: View {
         VStack(spacing: 12) {
             Image(systemName: "suit.club.fill")
                 .font(.system(size: 40))
-                .foregroundColor(Color.gray.opacity(0.4))
+                .foregroundColor(PokerTheme.cardBorder)
             Text("No hands recorded yet")
                 .font(.system(size: 16, weight: .bold))
-                .foregroundColor(Color(red: 0.35, green: 0.32, blue: 0.28))
-            Text("Tap '+ Add Hand' in the top right to log hand details.")
+                .foregroundColor(PokerTheme.textPrimary)
+            Text("Tap '+ Add Hand' or 'Talk to Log Hand' above to record hand details.")
                 .font(.system(size: 13))
-                .foregroundColor(Color.gray)
+                .foregroundColor(PokerTheme.textMuted)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 48)
@@ -433,25 +539,25 @@ public struct SessionHandsDetailView: View {
         try? modelContext.save()
     }
 
-    // MARK: - Styled Poker Cards (Red for ♥/♦, Black for ♠/♣)
+    // MARK: - Styled Poker Cards (Red for ♥/♦, Crisp White for ♠/♣)
     private func styledPokerText(_ raw: String) -> AttributedString {
         var attr = AttributedString(raw)
 
-        // Color hearts & diamonds in vibrant red
+        // Color hearts & diamonds in vibrant poker red
         for suit in ["♥", "♦"] {
             var searchRange = attr.startIndex..<attr.endIndex
             while let range = attr[searchRange].range(of: suit) {
-                attr[range].foregroundColor = UIColor(red: 0.78, green: 0.12, blue: 0.12, alpha: 1.0)
+                attr[range].foregroundColor = UIColor(red: 1.0, green: 0.30, blue: 0.30, alpha: 1.0)
                 attr[range].font = .system(size: 13, weight: .bold)
                 searchRange = range.upperBound..<attr.endIndex
             }
         }
 
-        // Color spades & clubs in solid dark charcoal
+        // Color spades & clubs in clean white
         for suit in ["♠", "♣"] {
             var searchRange = attr.startIndex..<attr.endIndex
             while let range = attr[searchRange].range(of: suit) {
-                attr[range].foregroundColor = UIColor(red: 0.12, green: 0.12, blue: 0.12, alpha: 1.0)
+                attr[range].foregroundColor = UIColor.white
                 attr[range].font = .system(size: 13, weight: .bold)
                 searchRange = range.upperBound..<attr.endIndex
             }
