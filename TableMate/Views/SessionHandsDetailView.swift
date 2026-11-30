@@ -537,6 +537,9 @@ public struct SessionHandsDetailView: View {
         }
         modelContext.delete(hand)
         try? modelContext.save()
+        Task {
+            await SupabaseSyncManager.shared.syncSession(session)
+        }
     }
 
     // MARK: - Styled Poker Cards (Red for ♥/♦, Crisp White for ♠/♣)

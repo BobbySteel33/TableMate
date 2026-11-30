@@ -1,7 +1,10 @@
 import SwiftUI
+import SwiftData
 
 public struct AppSettingsSheetView: View {
     @Environment(\.dismiss) private var dismiss
+    @Query(sort: \Session.createdAt, order: .reverse) private var allSessions: [Session]
+    @ObservedObject private var supabaseManager = SupabaseSyncManager.shared
 
     @AppStorage("poker_hands_per_hour_default") private var handsPerHourDefault: Double = 30.0
     @AppStorage("app_theme") private var currentThemeRaw: String = AppTheme.pokerFelt.rawValue
@@ -9,6 +12,8 @@ public struct AppSettingsSheetView: View {
 
     @State private var customHphText: String = ""
     @State private var selectedPreset: Double = 30.0
+    @State private var supabaseUrlInput: String = ""
+    @State private var supabaseAnonKeyInput: String = ""
 
     private let presets: [(rate: Double, label: String, desc: String)] = [
         (20.0, "20", "Slow / Home Game"),
@@ -37,7 +42,10 @@ public struct AppSettingsSheetView: View {
                         // Section 3: Check-in Cadence
                         checkInIntervalSection
 
-                        // Section 4: Info
+                        // Section 4: Supabase Cloud Sync
+                        supabaseSyncSection
+
+                        // Section 5: Info
                         infoSection
                     }
                     .padding(.horizontal, 16)
@@ -60,6 +68,8 @@ public struct AppSettingsSheetView: View {
             .onAppear {
                 selectedPreset = handsPerHourDefault > 0 ? handsPerHourDefault : 30.0
                 customHphText = "\(Int(selectedPreset))"
+                supabaseUrlInput = supabaseManager.supabaseUrl
+                supabaseAnonKeyInput = supabaseManager.supabaseAnonKey
             }
         }
     }
@@ -230,6 +240,103 @@ public struct AppSettingsSheetView: View {
                     }
                     .buttonStyle(.plain)
                 }
+            }
+        }
+        .pokerCard(padding: 16, cornerRadius: 16)
+    }
+
+    // MARK: - Supabase Cloud Sync Section
+    private var supabaseSyncSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Image(systemName: "cloud.fill")
+                    .foregroundColor(supabaseManager.isConfigured ? PokerTheme.primaryGreen : PokerTheme.winGold)
+                Text("CLOUD SYNC & WEB DASHBOARD")
+                    .font(.system(size: 11, weight: .black))
+                    .foregroundColor(PokerTheme.textMuted)
+                    .tracking(1.0)
+                Spacer()
+                Text(supabaseManager.isConfigured ? "Connected" : "Not Configured")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundColor(supabaseManager.isConfigured ? PokerTheme.primaryGreen : PokerTheme.textMuted)
+            }
+
+            Text("Connect your free Supabase project to sync live sessions and hands automatically to your web dashboard.")
+                .font(.system(size: 12))
+                .foregroundColor(PokerTheme.textSecondary)
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Supabase Project URL")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(PokerTheme.textSecondary)
+                TextField("https://xyz.supabase.co", text: $supabaseUrlInput)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .font(.system(size: 13, design: .monospaced))
+                    .foregroundColor(PokerTheme.textPrimary)
+                    .padding(10)
+                    .background(PokerTheme.subCardBackground)
+                    .cornerRadius(8)
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(PokerTheme.cardBorder, lineWidth: 1))
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Supabase Anon Key")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(PokerTheme.textSecondary)
+                SecureField("eyJhbGciOi...", text: $supabaseAnonKeyInput)
+                    .font(.system(size: 13, design: .monospaced))
+                    .foregroundColor(PokerTheme.textPrimary)
+                    .padding(10)
+                    .background(PokerTheme.subCardBackground)
+                    .cornerRadius(8)
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(PokerTheme.cardBorder, lineWidth: 1))
+            }
+
+            HStack(spacing: 10) {
+                Button(action: {
+                    supabaseManager.supabaseUrl = supabaseUrlInput
+                    supabaseManager.supabaseAnonKey = supabaseAnonKeyInput
+                }) {
+                    Text("Save Keys")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(PokerTheme.primaryGreen)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(PokerTheme.subCardBackground)
+                        .cornerRadius(8)
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(PokerTheme.cardBorder, lineWidth: 1))
+                }
+
+                if supabaseManager.isConfigured {
+                    Button(action: {
+                        Task {
+                            await supabaseManager.syncAll(sessions: allSessions)
+                        }
+                    }) {
+                        HStack(spacing: 4) {
+                            if supabaseManager.isSyncing {
+                                ProgressView()
+                                    .tint(.black)
+                            }
+                            Text(supabaseManager.isSyncing ? "Syncing..." : "Sync All Sessions")
+                        }
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(.black)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(PokerTheme.primaryGreen)
+                        .cornerRadius(8)
+                    }
+                }
+            }
+
+            if let last = supabaseManager.lastSyncDate {
+                let f = DateFormatter()
+                f.dateFormat = "h:mm a"
+                Text("Last synced: \(f.string(from: last))")
+                    .font(.system(size: 11))
+                    .foregroundColor(PokerTheme.textMuted)
             }
         }
         .pokerCard(padding: 16, cornerRadius: 16)

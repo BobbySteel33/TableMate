@@ -194,6 +194,9 @@ public struct SessionSummaryView: View {
                     if let val = Double(cashOutText) {
                         session.cashOut = val
                         try? modelContext.save()
+                        Task {
+                            await SupabaseSyncManager.shared.syncSession(session)
+                        }
                     }
                 }
                 .font(.system(size: 13, weight: .bold))
@@ -592,6 +595,10 @@ public struct SessionSummaryView: View {
 
         // Cancel all remaining scheduled check-in notifications
         NotificationManager.shared.endSession()
+
+        Task {
+            await SupabaseSyncManager.shared.syncSession(session)
+        }
     }
 
     private func generateShareSummary() -> String {

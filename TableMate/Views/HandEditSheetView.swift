@@ -365,5 +365,8 @@ public struct HandEditSheetView: View {
         }
 
         try? modelContext.save()
+        Task {
+            await SupabaseSyncManager.shared.syncSession(session)
+        }
     }
 }
