@@ -14,9 +14,11 @@ public final class SupabaseSyncManager: ObservableObject {
     private let defaults = UserDefaults.standard
     public static let supabaseUrlKey = "tablemate_supabase_url"
     public static let supabaseAnonKeyKey = "tablemate_supabase_anon_key"
+    public static let defaultUrl = "https://uhoadimuercsktbblvxe.supabase.co"
+    public static let defaultAnonKey = "sb_publishable_2ZE3rb5jXLMjE-XSh9Uu8g_ys6fMvX1"
 
     public var supabaseUrl: String {
-        get { defaults.string(forKey: Self.supabaseUrlKey) ?? "" }
+        get { defaults.string(forKey: Self.supabaseUrlKey) ?? Self.defaultUrl }
         set {
             defaults.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: Self.supabaseUrlKey)
             updateConfiguredStatus()
@@ -24,7 +26,7 @@ public final class SupabaseSyncManager: ObservableObject {
     }
 
     public var supabaseAnonKey: String {
-        get { defaults.string(forKey: Self.supabaseAnonKeyKey) ?? "" }
+        get { defaults.string(forKey: Self.supabaseAnonKeyKey) ?? Self.defaultAnonKey }
         set {
             defaults.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: Self.supabaseAnonKeyKey)
             updateConfiguredStatus()
