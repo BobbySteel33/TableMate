@@ -332,9 +332,7 @@ public struct AppSettingsSheetView: View {
             }
 
             if let last = supabaseManager.lastSyncDate {
-                let f = DateFormatter()
-                f.dateFormat = "h:mm a"
-                Text("Last synced: \(f.string(from: last))")
+                Text("Last synced: \(last.formatted(date: .omitted, time: .shortened))")
                     .font(.system(size: 11))
                     .foregroundColor(PokerTheme.textMuted)
             }
