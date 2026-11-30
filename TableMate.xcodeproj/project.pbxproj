@@ -22,6 +22,8 @@
 		TM001013 /* PokerTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = TM002013 /* PokerTheme.swift */; };
 		TM001014 /* ChipIconView.swift in Sources */ = {isa = PBXBuildFile; fileRef = TM002014 /* ChipIconView.swift */; };
 		TM001015 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = TM002015 /* Assets.xcassets */; };
+		TM001017 /* SessionHandsDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = TM002017 /* SessionHandsDetailView.swift */; };
+		TM001018 /* HandEditSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = TM002018 /* HandEditSheetView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -42,6 +44,8 @@
 		TM002014 /* ChipIconView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChipIconView.swift; sourceTree = "<group>"; };
 		TM002015 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		TM002016 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		TM002017 /* SessionHandsDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionHandsDetailView.swift; sourceTree = "<group>"; };
+		TM002018 /* HandEditSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HandEditSheetView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -111,6 +115,8 @@
 				TM002010 /* CheckInSheetView.swift */,
 				TM002011 /* SessionSummaryView.swift */,
 				TM002012 /* SessionHistoryView.swift */,
+				TM002017 /* SessionHandsDetailView.swift */,
+				TM002018 /* HandEditSheetView.swift */,
 				TM000016 /* Components */,
 			);
 			path = Views;
@@ -225,6 +231,8 @@
 				TM001012 /* SessionHistoryView.swift in Sources */,
 				TM001013 /* PokerTheme.swift in Sources */,
 				TM001014 /* ChipIconView.swift in Sources */,
+				TM001017 /* SessionHandsDetailView.swift in Sources */,
+				TM001018 /* HandEditSheetView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

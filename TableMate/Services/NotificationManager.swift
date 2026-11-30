@@ -1,6 +1,7 @@
 import Foundation
 import UserNotifications
 import Combine
+import UIKit
 
 @MainActor
 public final class NotificationManager: NSObject, ObservableObject, UNUserNotificationCenterDelegate {
@@ -77,7 +78,8 @@ public final class NotificationManager: NSObject, ObservableObject, UNUserNotifi
             let content = UNMutableNotificationContent()
             content.title = "Table Mate Check-in #\(i)"
             content.body = "Time to log hands for \(session.venue) \(session.game). Quick tap answers in under 10s!"
-            content.sound = .default
+            content.sound = UNNotificationSound.default
+            content.interruptionLevel = .timeSensitive
             content.categoryIdentifier = Self.checkInCategoryIdentifier
             content.userInfo = [
                 Self.notificationSessionIdKey: session.id.uuidString,
@@ -125,7 +127,8 @@ public final class NotificationManager: NSObject, ObservableObject, UNUserNotifi
             let content = UNMutableNotificationContent()
             content.title = "Table Mate Check-in #\(checkInNumber)"
             content.body = "Break over! Time to log hands for \(session.venue) \(session.game)."
-            content.sound = .default
+            content.sound = UNNotificationSound.default
+            content.interruptionLevel = .timeSensitive
             content.categoryIdentifier = Self.checkInCategoryIdentifier
             content.userInfo = [
                 Self.notificationSessionIdKey: session.id.uuidString,
@@ -179,6 +182,8 @@ public final class NotificationManager: NSObject, ObservableObject, UNUserNotifi
         let sessionId = sessionIdStr.flatMap { UUID(uuidString: $0) }
 
         DispatchQueue.main.async {
+            let generator = UINotificationFeedbackGenerator()
+            generator.notificationOccurred(.success)
             self.pendingCheckInNumberToOpen = checkInNum
             self.pendingCheckInIdToOpen = sessionId
             completionHandler()

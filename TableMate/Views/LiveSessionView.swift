@@ -25,6 +25,7 @@ public struct LiveSessionView: View {
     @State private var chatDraftText: String = ""
     @State private var pendingHandMessage: PendingHandMessage? = nil
     @State private var pendingIntervalCheckInNumber: Int? = nil
+    @State private var showingHandsDetailSheet: Bool = false
 
     @ObservedObject private var notificationManager = NotificationManager.shared
 
@@ -74,6 +75,9 @@ public struct LiveSessionView: View {
                         dismiss()
                     }
                 }
+            }
+            .sheet(isPresented: $showingHandsDetailSheet) {
+                SessionHandsDetailView(session: session)
             }
             .onAppear {
                 timerSubscription = Timer.publish(every: 10, on: .main, in: .common)
@@ -1019,9 +1023,17 @@ public struct LiveSessionView: View {
                     .foregroundColor(PokerTheme.textMuted)
                     .tracking(1.0)
                 Spacer()
-                Text("\(session.hands.count) logged")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(PokerTheme.textSecondary)
+                Button(action: {
+                    showingHandsDetailSheet = true
+                }) {
+                    HStack(spacing: 4) {
+                        Text("View & Edit Hands (\(session.hands.count))")
+                            .font(.system(size: 11, weight: .bold))
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10, weight: .bold))
+                    }
+                    .foregroundColor(PokerTheme.primaryGreen)
+                }
             }
 
             if session.hands.isEmpty {

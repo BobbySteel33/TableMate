@@ -12,6 +12,7 @@ public struct SessionSummaryView: View {
 
     @State private var cashOutText: String = ""
     @State private var showingStartNewSessionSheet = false
+    @State private var showingHandsDetailSheet = false
 
     // Historical running totals across all completed sessions
     private var allCompletedSessions: [Session] {
@@ -78,6 +79,9 @@ public struct SessionSummaryView: View {
             }
         }
         .navigationBarHidden(true)
+        .sheet(isPresented: $showingHandsDetailSheet) {
+            SessionHandsDetailView(session: session)
+        }
         .onAppear {
             if !isReviewMode && session.status != .ended {
                 endAndFinalizeSession()
@@ -258,95 +262,133 @@ public struct SessionSummaryView: View {
         .pokerCard(padding: 16, cornerRadius: 18)
     }
 
-    // MARK: - HANDS PLAYED Card (Matching Mockup 4)
+    // MARK: - HANDS PLAYED Card (Interactive to view details)
     private var handsPlayedCard: some View {
-        VStack(spacing: 14) {
-            HStack {
-                Text("HANDS PLAYED: \(session.handsCount)")
-                    .font(.system(size: 14, weight: .heavy))
-                    .foregroundColor(PokerTheme.textPrimary)
-                Spacer()
-            }
+        Button(action: {
+            showingHandsDetailSheet = true
+        }) {
+            VStack(spacing: 14) {
+                HStack(alignment: .center) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("HANDS PLAYED: \(session.handsCount)")
+                            .font(.system(size: 14, weight: .heavy))
+                            .foregroundColor(PokerTheme.textPrimary)
+                        Text("Touch to open & add hand details")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(PokerTheme.primaryGreen)
+                    }
 
-            // Won / Lost / Whiffed Pills
-            HStack(spacing: 8) {
-                // Won
+                    Spacer()
+
+                    HStack(spacing: 4) {
+                        Text("View Hands")
+                            .font(.system(size: 12, weight: .bold))
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11, weight: .bold))
+                    }
+                    .foregroundColor(PokerTheme.primaryGreen)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(PokerTheme.subCardBackground)
+                    .cornerRadius(8)
+                }
+
+                // Won / Lost / Whiffed Pills
+                HStack(spacing: 8) {
+                    // Won
+                    HStack(spacing: 4) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 12))
+                        Text("\(session.wonCount) Won")
+                            .font(.system(size: 12, weight: .bold))
+                    }
+                    .foregroundColor(.black)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(PokerTheme.primaryGreen)
+                    .cornerRadius(16)
+
+                    // Lost
+                    HStack(spacing: 4) {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 12))
+                        Text("\(session.lostCount) Lost")
+                            .font(.system(size: 12, weight: .bold))
+                    }
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(PokerTheme.lossRed.opacity(0.85))
+                    .cornerRadius(16)
+
+                    // Whiffed
+                    HStack(spacing: 4) {
+                        Image(systemName: "minus.circle.fill")
+                            .font(.system(size: 12))
+                        Text("\(session.whiffedCount) Whiffed")
+                            .font(.system(size: 12, weight: .bold))
+                    }
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(PokerTheme.whiffedGrey.opacity(0.85))
+                    .cornerRadius(16)
+                }
+
+                // VPIP & PFR Percentages
+                HStack(spacing: 16) {
+                    VStack(spacing: 2) {
+                        Text("VPIP")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(PokerTheme.textMuted)
+                        Text(String(format: "%.1f%%", session.vpipPercentage))
+                            .font(.system(size: 22, weight: .heavy))
+                            .foregroundColor(PokerTheme.textPrimary)
+                    }
+                    .frame(maxWidth: .infinity)
+
+                    Divider().frame(height: 36).background(PokerTheme.cardBorder)
+
+                    VStack(spacing: 2) {
+                        Text("PFR")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(PokerTheme.textMuted)
+                        Text(String(format: "%.1f%%", session.pfrPercentage))
+                            .font(.system(size: 22, weight: .heavy))
+                            .foregroundColor(PokerTheme.textPrimary)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+
+                // Quick preview of the most recent hand if any
+                if let recentHand = session.hands.last {
+                    Divider().background(PokerTheme.cardBorder)
+                    HStack(spacing: 8) {
+                        Image(systemName: "doc.text.magnifyingglass")
+                            .foregroundColor(PokerTheme.primaryGreen)
+                            .font(.system(size: 13))
+                        Text(recentHand.displayTitle)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundColor(PokerTheme.textSecondary)
+                            .lineLimit(1)
+                        Spacer()
+                    }
+                }
+
+                Divider().background(PokerTheme.cardBorder)
+
+                // Duration & Check-in cadence footer
                 HStack(spacing: 4) {
-                    Image(systemName: "checkmark.circle.fill")
+                    Image(systemName: "clock")
                         .font(.system(size: 12))
-                    Text("\(session.wonCount) Won")
-                        .font(.system(size: 12, weight: .bold))
+                    Text("\(session.elapsedFormatted) played • \(session.checkIns.count) check-ins • ~\(session.checkInIntervalMinutes)min/check-in")
+                        .font(.system(size: 11, weight: .medium))
                 }
-                .foregroundColor(.black)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(PokerTheme.primaryGreen)
-                .cornerRadius(16)
-
-                // Lost
-                HStack(spacing: 4) {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 12))
-                    Text("\(session.lostCount) Lost")
-                        .font(.system(size: 12, weight: .bold))
-                }
-                .foregroundColor(.white)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(PokerTheme.lossRed.opacity(0.85))
-                .cornerRadius(16)
-
-                // Whiffed
-                HStack(spacing: 4) {
-                    Image(systemName: "minus.circle.fill")
-                        .font(.system(size: 12))
-                    Text("\(session.whiffedCount) Whiffed")
-                        .font(.system(size: 12, weight: .bold))
-                }
-                .foregroundColor(.white)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(PokerTheme.whiffedGrey.opacity(0.85))
-                .cornerRadius(16)
+                .foregroundColor(PokerTheme.textMuted)
             }
-
-            // VPIP & PFR Percentages
-            HStack(spacing: 16) {
-                VStack(spacing: 2) {
-                    Text("VPIP")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundColor(PokerTheme.textMuted)
-                    Text(String(format: "%.1f%%", session.vpipPercentage))
-                        .font(.system(size: 22, weight: .heavy))
-                        .foregroundColor(PokerTheme.textPrimary)
-                }
-                .frame(maxWidth: .infinity)
-
-                Divider().frame(height: 36).background(PokerTheme.cardBorder)
-
-                VStack(spacing: 2) {
-                    Text("PFR")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundColor(PokerTheme.textMuted)
-                    Text(String(format: "%.1f%%", session.pfrPercentage))
-                        .font(.system(size: 22, weight: .heavy))
-                        .foregroundColor(PokerTheme.textPrimary)
-                }
-                .frame(maxWidth: .infinity)
-            }
-
-            Divider().background(PokerTheme.cardBorder)
-
-            // Duration & Check-in cadence footer
-            HStack(spacing: 4) {
-                Image(systemName: "clock")
-                    .font(.system(size: 12))
-                Text("\(session.elapsedFormatted) played • \(session.checkIns.count) check-ins • ~\(session.checkInIntervalMinutes)min/check-in")
-                    .font(.system(size: 11, weight: .medium))
-            }
-            .foregroundColor(PokerTheme.textMuted)
+            .pokerCard(padding: 16, cornerRadius: 18)
         }
-        .pokerCard(padding: 16, cornerRadius: 18)
+        .buttonStyle(.plain)
     }
 
     // MARK: - Mental State Timeline
