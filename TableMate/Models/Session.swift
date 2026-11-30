@@ -22,6 +22,8 @@ public final class Session {
     public var pausedAt: Date?
     public var totalPausedSeconds: TimeInterval
     public var endedAt: Date?
+    public var handsPerHour: Double?
+    public var manualHandsDealt: Int?
 
     @Relationship(deleteRule: .cascade, inverse: \CheckIn.session)
     public var checkIns: [CheckIn] = []
@@ -44,7 +46,9 @@ public final class Session {
         plannedLengthMinutes: Int = 360,
         checkInIntervalMinutes: Int = 20,
         status: SessionStatus = .active,
-        createdAt: Date = Date()
+        createdAt: Date = Date(),
+        handsPerHour: Double? = nil,
+        manualHandsDealt: Int? = nil
     ) {
         self.id = id
         self.date = date
@@ -59,6 +63,8 @@ public final class Session {
         self.pausedAt = nil
         self.totalPausedSeconds = 0
         self.endedAt = nil
+        self.handsPerHour = handsPerHour
+        self.manualHandsDealt = manualHandsDealt
     }
 
     // MARK: - Derived Metrics Per Session
@@ -67,22 +73,44 @@ public final class Session {
         hands.count
     }
 
+    public var effectiveHandsPerHour: Double {
+        if let hph = handsPerHour, hph > 0 {
+            return hph
+        }
+        let saved = UserDefaults.standard.double(forKey: "poker_hands_per_hour_default")
+        return saved > 0 ? saved : 30.0
+    }
+
+    /// Total hands dealt to the player during the session (estimated from hands/hr or manually specified)
+    public var totalHandsDealt: Int {
+        if let manual = manualHandsDealt, manual > 0 {
+            return max(handsCount, manual)
+        }
+        let hours = elapsedSeconds / 3600.0
+        let calculated = Int(round(hours * effectiveHandsPerHour))
+        return max(max(handsCount, 1), calculated)
+    }
+
     public var vpipCount: Int {
         hands.filter { $0.vpip }.count
     }
 
+    /// VPIP calculated against actual hands dealt to the player in live poker
     public var vpipPercentage: Double {
-        guard handsCount > 0 else { return 0.0 }
-        return (Double(vpipCount) / Double(handsCount)) * 100.0
+        let dealt = totalHandsDealt
+        guard dealt > 0 else { return 0.0 }
+        return min(100.0, (Double(vpipCount) / Double(dealt)) * 100.0)
     }
 
     public var pfrCount: Int {
         hands.filter { $0.pfr }.count
     }
 
+    /// PFR calculated against actual hands dealt to the player in live poker
     public var pfrPercentage: Double {
-        guard handsCount > 0 else { return 0.0 }
-        return (Double(pfrCount) / Double(handsCount)) * 100.0
+        let dealt = totalHandsDealt
+        guard dealt > 0 else { return 0.0 }
+        return min(100.0, (Double(pfrCount) / Double(dealt)) * 100.0)
     }
 
     public var wonCount: Int {

@@ -9,6 +9,7 @@ public struct HomeView: View {
     @State private var activeLiveSession: Session?
     @State private var selectedHistoricalSession: Session?
     @State private var showingPastSessionsSheet = false
+    @State private var showingSettingsSheet = false
     @State private var showingSettingsAlert = false
     @AppStorage("app_theme") private var currentThemeRaw: String = AppTheme.pokerFelt.rawValue
 
@@ -40,13 +41,17 @@ public struct HomeView: View {
         sessions.reduce(0) { $0 + $1.handsCount }
     }
 
+    private var totalEstimatedHandsDealt: Int {
+        sessions.reduce(0) { $0 + $1.totalHandsDealt }
+    }
+
     private var totalVpipHands: Int {
         sessions.reduce(0) { $0 + $1.vpipCount }
     }
 
     private var overallVpipPercentage: Double {
-        guard totalHands > 0 else { return 0.0 }
-        return (Double(totalVpipHands) / Double(totalHands)) * 100.0
+        guard totalEstimatedHandsDealt > 0 else { return 0.0 }
+        return min(100.0, (Double(totalVpipHands) / Double(totalEstimatedHandsDealt)) * 100.0)
     }
 
     private var totalPfrHands: Int {
@@ -54,8 +59,8 @@ public struct HomeView: View {
     }
 
     private var overallPfrPercentage: Double {
-        guard totalHands > 0 else { return 0.0 }
-        return (Double(totalPfrHands) / Double(totalHands)) * 100.0
+        guard totalEstimatedHandsDealt > 0 else { return 0.0 }
+        return min(100.0, (Double(totalPfrHands) / Double(totalEstimatedHandsDealt)) * 100.0)
     }
 
     public init() {}
@@ -106,6 +111,9 @@ public struct HomeView: View {
             }
             .sheet(isPresented: $showingPastSessionsSheet) {
                 PastSessionsListView()
+            }
+            .sheet(isPresented: $showingSettingsSheet) {
+                AppSettingsSheetView()
             }
             .onAppear {
                 // Check if there is an existing active session to restore
@@ -173,6 +181,21 @@ public struct HomeView: View {
                     RoundedRectangle(cornerRadius: 10)
                         .stroke(PokerTheme.cardBorder, lineWidth: 1)
                 )
+            }
+
+            Button(action: {
+                showingSettingsSheet = true
+            }) {
+                Image(systemName: "gearshape.fill")
+                    .font(.system(size: 15))
+                    .foregroundColor(PokerTheme.textSecondary)
+                    .padding(8)
+                    .background(PokerTheme.subCardBackground)
+                    .cornerRadius(10)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10)
+                            .stroke(PokerTheme.cardBorder, lineWidth: 1)
+                    )
             }
         }
         .padding(.vertical, 4)

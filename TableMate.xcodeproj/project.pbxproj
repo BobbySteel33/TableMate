@@ -26,6 +26,8 @@
 		TM001018 /* HandEditSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = TM002018 /* HandEditSheetView.swift */; };
 		TM001019 /* PokerSpeechParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = TM002019 /* PokerSpeechParser.swift */; };
 		TM001020 /* VoiceHandDictationSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = TM002020 /* VoiceHandDictationSheet.swift */; };
+		TM001021 /* AppSettingsSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = TM002021 /* AppSettingsSheetView.swift */; };
+		TM001022 /* SessionPaceAdjustSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = TM002022 /* SessionPaceAdjustSheet.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -50,6 +52,8 @@
 		TM002018 /* HandEditSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HandEditSheetView.swift; sourceTree = "<group>"; };
 		TM002019 /* PokerSpeechParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PokerSpeechParser.swift; sourceTree = "<group>"; };
 		TM002020 /* VoiceHandDictationSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceHandDictationSheet.swift; sourceTree = "<group>"; };
+		TM002021 /* AppSettingsSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettingsSheetView.swift; sourceTree = "<group>"; };
+		TM002022 /* SessionPaceAdjustSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionPaceAdjustSheet.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -123,6 +127,8 @@
 				TM002017 /* SessionHandsDetailView.swift */,
 				TM002018 /* HandEditSheetView.swift */,
 				TM002020 /* VoiceHandDictationSheet.swift */,
+				TM002021 /* AppSettingsSheetView.swift */,
+				TM002022 /* SessionPaceAdjustSheet.swift */,
 				TM000016 /* Components */,
 			);
 			path = Views;
@@ -241,6 +247,8 @@
 				TM001018 /* HandEditSheetView.swift in Sources */,
 				TM001019 /* PokerSpeechParser.swift in Sources */,
 				TM001020 /* VoiceHandDictationSheet.swift in Sources */,
+				TM001021 /* AppSettingsSheetView.swift in Sources */,
+				TM001022 /* SessionPaceAdjustSheet.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

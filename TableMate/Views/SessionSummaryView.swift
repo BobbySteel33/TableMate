@@ -13,6 +13,7 @@ public struct SessionSummaryView: View {
     @State private var cashOutText: String = ""
     @State private var showingStartNewSessionSheet = false
     @State private var showingHandsDetailSheet = false
+    @State private var showingPaceAdjustSheet = false
 
     // Historical running totals across all completed sessions
     private var allCompletedSessions: [Session] {
@@ -81,6 +82,9 @@ public struct SessionSummaryView: View {
         .navigationBarHidden(true)
         .sheet(isPresented: $showingHandsDetailSheet) {
             SessionHandsDetailView(session: session)
+        }
+        .sheet(isPresented: $showingPaceAdjustSheet) {
+            SessionPaceAdjustSheet(session: session)
         }
         .onAppear {
             if !isReviewMode && session.status != .ended {
@@ -359,6 +363,41 @@ public struct SessionSummaryView: View {
                     }
                     .frame(maxWidth: .infinity)
                 }
+
+                // Deal Pace & Hands Dealt Indicator
+                HStack(alignment: .center) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "gauge.with.needle.fill")
+                            .font(.system(size: 11))
+                            .foregroundColor(PokerTheme.winGold)
+                        Text("≈\(session.totalHandsDealt) hands dealt (\(Int(session.effectiveHandsPerHour))/hr)")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(PokerTheme.textSecondary)
+                    }
+
+                    Spacer()
+
+                    Button(action: {
+                        showingPaceAdjustSheet = true
+                    }) {
+                        HStack(spacing: 3) {
+                            Text("Adjust Pace")
+                                .font(.system(size: 11, weight: .bold))
+                            Image(systemName: "pencil")
+                                .font(.system(size: 10))
+                        }
+                        .foregroundColor(PokerTheme.primaryGreen)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(PokerTheme.subCardBackground)
+                        .cornerRadius(6)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6)
+                                .stroke(PokerTheme.cardBorder, lineWidth: 1)
+                        )
+                    }
+                }
+                .padding(.horizontal, 2)
 
                 // Quick preview of the most recent hand if any
                 if let recentHand = session.hands.last {
