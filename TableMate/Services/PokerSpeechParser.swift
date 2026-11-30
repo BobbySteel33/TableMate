@@ -27,9 +27,17 @@ public final class PokerSpeechParser: ObservableObject {
                 DispatchQueue.main.async {
                     self.speechAuthStatus = authStatus
                     if authStatus == .authorized {
-                        AVAudioSession.sharedInstance().requestRecordPermission { granted in
-                            DispatchQueue.main.async {
-                                continuation.resume(returning: granted)
+                        if #available(iOS 17.0, *) {
+                            AVAudioApplication.requestRecordPermission { granted in
+                                DispatchQueue.main.async {
+                                    continuation.resume(returning: granted)
+                                }
+                            }
+                        } else {
+                            AVAudioSession.sharedInstance().requestRecordPermission { granted in
+                                DispatchQueue.main.async {
+                                    continuation.resume(returning: granted)
+                                }
                             }
                         }
                     } else {

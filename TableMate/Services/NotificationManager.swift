@@ -12,11 +12,11 @@ public final class NotificationManager: NSObject, ObservableObject, UNUserNotifi
     @Published public var pendingCheckInNumberToOpen: Int?
     @Published public var showSettingsPrompt: Bool = false
 
-    public static let checkInActionIdentifier = "TABLE_MATE_CHECK_IN_ACTION"
-    public static let checkInCategoryIdentifier = "TABLE_MATE_CHECK_IN_CATEGORY"
-    public static let notificationSessionIdKey = "sessionId"
-    public static let notificationCheckInNumberKey = "checkInNumber"
-    public static let notificationCheckInIdKey = "checkInId"
+    nonisolated public static let checkInActionIdentifier = "TABLE_MATE_CHECK_IN_ACTION"
+    nonisolated public static let checkInCategoryIdentifier = "TABLE_MATE_CHECK_IN_CATEGORY"
+    nonisolated public static let notificationSessionIdKey = "sessionId"
+    nonisolated public static let notificationCheckInNumberKey = "checkInNumber"
+    nonisolated public static let notificationCheckInIdKey = "checkInId"
 
     override private init() {
         super.init()

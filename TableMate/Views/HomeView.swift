@@ -532,6 +532,28 @@ public struct HomeView: View {
         }
         .pokerCard(padding: 14, cornerRadius: 14)
     }
+
+    private func toggleSessionPause(_ session: Session) {
+        if session.status == .active {
+            session.status = .paused
+            session.pausedAt = Date()
+            NotificationManager.shared.pauseSession()
+        } else if session.status == .paused {
+            session.status = .active
+            if let pausedAt = session.pausedAt {
+                session.totalPausedSeconds += Date().timeIntervalSince(pausedAt)
+                session.pausedAt = nil
+            }
+            NotificationManager.shared.resumeSession(
+                session: session,
+                completedCheckInsCount: session.completedCheckInsCount
+            )
+        }
+        try? modelContext.save()
+        Task {
+            await SupabaseSyncManager.shared.syncSession(session)
+        }
+    }
 }
 
 // MARK: - Dedicated Past Sessions List View
@@ -662,28 +684,6 @@ public struct PastSessionsListView: View {
                 .foregroundColor(PokerTheme.textMuted)
         }
         .pokerCard(padding: 14, cornerRadius: 14)
-    }
-
-    private func toggleSessionPause(_ session: Session) {
-        if session.status == .active {
-            session.status = .paused
-            session.pausedAt = Date()
-            NotificationManager.shared.pauseSession()
-        } else if session.status == .paused {
-            session.status = .active
-            if let pausedAt = session.pausedAt {
-                session.totalPausedSeconds += Date().timeIntervalSince(pausedAt)
-                session.pausedAt = nil
-            }
-            NotificationManager.shared.resumeSession(
-                session: session,
-                completedCheckInsCount: session.completedCheckInsCount
-            )
-        }
-        try? modelContext.save()
-        Task {
-            await SupabaseSyncManager.shared.syncSession(session)
-        }
     }
 }
 
