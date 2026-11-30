@@ -203,36 +203,64 @@ public struct HomeView: View {
 
     // MARK: - Active Session Quick Resume Banner
     private func activeSessionBanner(session: Session) -> some View {
-        Button(action: {
-            activeLiveSession = session
-        }) {
-            HStack(spacing: 14) {
-                Circle()
-                    .fill(session.status == .active ? PokerTheme.primaryGreen : PokerTheme.winGold)
-                    .frame(width: 12, height: 12)
-                    .overlay(
-                        Circle()
-                            .stroke(Color.white.opacity(0.8), lineWidth: 2)
-                    )
+        HStack(spacing: 12) {
+            Button(action: {
+                activeLiveSession = session
+            }) {
+                HStack(spacing: 12) {
+                    Circle()
+                        .fill(session.status == .active ? PokerTheme.primaryGreen : PokerTheme.winGold)
+                        .frame(width: 12, height: 12)
+                        .overlay(
+                            Circle()
+                                .stroke(Color.white.opacity(0.8), lineWidth: 2)
+                        )
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(session.status == .active ? "LIVE SESSION IN PROGRESS" : "SESSION PAUSED (BREAK)")
-                        .font(.system(size: 11, weight: .black))
-                        .foregroundColor(session.status == .active ? PokerTheme.primaryGreen : PokerTheme.winGold)
-                    Text("\(session.venue) • \(session.game) • \(session.elapsedFormatted)")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundColor(PokerTheme.textPrimary)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(session.status == .active ? "LIVE SESSION IN PROGRESS" : "SESSION PAUSED (BREAK)")
+                            .font(.system(size: 11, weight: .black))
+                            .foregroundColor(session.status == .active ? PokerTheme.primaryGreen : PokerTheme.winGold)
+                        Text("\(session.venue) • \(session.game) • \(session.elapsedFormatted)")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundColor(PokerTheme.textPrimary)
+                    }
+
+                    Spacer()
                 }
+            }
+            .buttonStyle(.plain)
 
-                Spacer()
+            Button(action: {
+                toggleSessionPause(session)
+            }) {
+                HStack(spacing: 5) {
+                    Image(systemName: session.status == .active ? "pause.fill" : "play.fill")
+                        .font(.system(size: 11, weight: .bold))
+                    Text(session.status == .active ? "Pause" : "Resume")
+                        .font(.system(size: 12, weight: .bold))
+                }
+                .foregroundColor(session.status == .active ? PokerTheme.winGold : .black)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background(session.status == .active ? PokerTheme.winGold.opacity(0.18) : PokerTheme.winGold)
+                .cornerRadius(8)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8)
+                        .stroke(PokerTheme.winGold.opacity(0.5), lineWidth: 1)
+                )
+            }
+            .buttonStyle(.plain)
 
+            Button(action: {
+                activeLiveSession = session
+            }) {
                 Image(systemName: "arrow.right.circle.fill")
-                    .font(.system(size: 24))
+                    .font(.system(size: 22))
                     .foregroundColor(PokerTheme.primaryGreen)
             }
-            .pokerCard(padding: 14, cornerRadius: 14)
+            .buttonStyle(.plain)
         }
-        .buttonStyle(.plain)
+        .pokerCard(padding: 14, cornerRadius: 14)
     }
 
     // MARK: - Running Totals Card
@@ -634,6 +662,28 @@ public struct PastSessionsListView: View {
                 .foregroundColor(PokerTheme.textMuted)
         }
         .pokerCard(padding: 14, cornerRadius: 14)
+    }
+
+    private func toggleSessionPause(_ session: Session) {
+        if session.status == .active {
+            session.status = .paused
+            session.pausedAt = Date()
+            NotificationManager.shared.pauseSession()
+        } else if session.status == .paused {
+            session.status = .active
+            if let pausedAt = session.pausedAt {
+                session.totalPausedSeconds += Date().timeIntervalSince(pausedAt)
+                session.pausedAt = nil
+            }
+            NotificationManager.shared.resumeSession(
+                session: session,
+                completedCheckInsCount: session.completedCheckInsCount
+            )
+        }
+        try? modelContext.save()
+        Task {
+            await SupabaseSyncManager.shared.syncSession(session)
+        }
     }
 }
 

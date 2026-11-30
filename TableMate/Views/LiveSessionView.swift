@@ -182,6 +182,26 @@ public struct LiveSessionView: View {
             themeMenuButton
 
             Button(action: {
+                togglePauseResume()
+            }) {
+                HStack(spacing: 4) {
+                    Image(systemName: session.status == .active ? "pause.fill" : "play.fill")
+                        .font(.system(size: 11, weight: .bold))
+                    Text(session.status == .active ? "Pause" : "Resume")
+                        .font(.system(size: 11, weight: .bold))
+                }
+                .foregroundColor(session.status == .active ? PokerTheme.winGold : .black)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 6)
+                .background(session.status == .active ? PokerTheme.winGold.opacity(0.18) : PokerTheme.winGold)
+                .cornerRadius(10)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10)
+                        .stroke(PokerTheme.winGold.opacity(0.4), lineWidth: 1)
+                )
+            }
+
+            Button(action: {
                 self.isCheckInSheetIntervalMode = false
                 self.showingCheckInSheet = true
             }) {
@@ -805,6 +825,45 @@ public struct LiveSessionView: View {
     // MARK: - Poker Felt Components
     private var sessionHeaderCard: some View {
         VStack(alignment: .leading, spacing: 14) {
+            if session.status == .paused {
+                HStack(spacing: 10) {
+                    Image(systemName: "pause.circle.fill")
+                        .foregroundColor(PokerTheme.winGold)
+                        .font(.system(size: 20, weight: .bold))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("SESSION PAUSED (ON BREAK)")
+                            .font(.system(size: 12, weight: .black))
+                            .foregroundColor(PokerTheme.winGold)
+                        Text("Timer and check-in notifications are paused")
+                            .font(.system(size: 11))
+                            .foregroundColor(PokerTheme.textSecondary)
+                    }
+                    Spacer()
+                    Button(action: {
+                        togglePauseResume()
+                    }) {
+                        HStack(spacing: 5) {
+                            Image(systemName: "play.fill")
+                                .font(.system(size: 11, weight: .bold))
+                            Text("Resume Play")
+                                .font(.system(size: 12, weight: .black))
+                        }
+                        .foregroundColor(.black)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .background(PokerTheme.winGold)
+                        .cornerRadius(8)
+                    }
+                }
+                .padding(12)
+                .background(PokerTheme.winGold.opacity(0.12))
+                .cornerRadius(12)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12)
+                        .stroke(PokerTheme.winGold.opacity(0.4), lineWidth: 1)
+                )
+            }
+
             VStack(alignment: .leading, spacing: 4) {
                 Text("\(session.venue) \(session.game)")
                     .font(.system(size: 28, weight: .heavy))
@@ -821,7 +880,7 @@ public struct LiveSessionView: View {
                 .font(.system(size: 14, weight: .medium))
             }
 
-            HStack(spacing: 24) {
+            HStack(spacing: 16) {
                 HStack(spacing: 8) {
                     Image(systemName: "clock")
                         .font(.system(size: 18))
@@ -848,6 +907,28 @@ public struct LiveSessionView: View {
                             .font(.system(size: 16, weight: .bold))
                             .foregroundColor(session.status == .active ? PokerTheme.primaryGreen : PokerTheme.winGold)
                     }
+                }
+
+                Spacer()
+
+                Button(action: {
+                    togglePauseResume()
+                }) {
+                    HStack(spacing: 6) {
+                        Image(systemName: session.status == .active ? "pause.fill" : "play.fill")
+                            .font(.system(size: 12, weight: .bold))
+                        Text(session.status == .active ? "Take Break" : "Resume")
+                            .font(.system(size: 12, weight: .bold))
+                    }
+                    .foregroundColor(session.status == .active ? PokerTheme.winGold : .black)
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 7)
+                    .background(session.status == .active ? PokerTheme.subCardBackground : PokerTheme.winGold)
+                    .cornerRadius(10)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10)
+                            .stroke(PokerTheme.winGold.opacity(0.4), lineWidth: 1)
+                    )
                 }
             }
         }
@@ -1145,6 +1226,9 @@ public struct LiveSessionView: View {
             )
         }
         try? modelContext.save()
+        Task {
+            await SupabaseSyncManager.shared.syncSession(session)
+        }
     }
 
     private var footerCaption: some View {

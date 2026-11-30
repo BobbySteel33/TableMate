@@ -125,38 +125,51 @@ public final class PokerSpeechParser: ObservableObject {
     }
 
     public static func parseRawTranscript(_ rawText: String) -> ParsedPokerHand {
-        let text = rawText.lowercased()
+        var text = rawText.lowercased()
+        // Normalize poker slang & symbols: "3!" / "3 !" / "3 bet" -> "3-bet", "4!" -> "4-bet"
+        text = text.replacingOccurrences(of: "3!", with: " 3-bet ")
+            .replacingOccurrences(of: "3 !", with: " 3-bet ")
+            .replacingOccurrences(of: "3-!", with: " 3-bet ")
+            .replacingOccurrences(of: "3 bet", with: " 3-bet ")
+            .replacingOccurrences(of: "three bet", with: " 3-bet ")
+            .replacingOccurrences(of: "three-bet", with: " 3-bet ")
+            .replacingOccurrences(of: "threebet", with: " 3-bet ")
+            .replacingOccurrences(of: "4!", with: " 4-bet ")
+            .replacingOccurrences(of: "4 !", with: " 4-bet ")
+            .replacingOccurrences(of: "4 bet", with: " 4-bet ")
+            .replacingOccurrences(of: "four bet", with: " 4-bet ")
 
-        // 1. Identify Hero Position
+        // 1. Identify Hero Position (User / Self)
         let positions = ["utg+1", "utg", "mp", "lj", "hj", "co", "btn", "sb", "bb"]
         var detectedHeroPos = "CO"
         var detectedVillainPos = "BB"
 
-        if text.contains("cutoff") || text.contains(" co ") || text.hasSuffix(" co") || text.contains("from co") {
+        // Hero position detection with "hero", "myself", "i", or direct positions
+        if text.contains("cutoff") || text.contains(" co ") || text.hasSuffix(" co") || text.contains("from co") || text.contains("hero co") || text.contains("hero cutoff") || text.contains("hero in co") || text.contains("hero in cutoff") {
             detectedHeroPos = "CO"
             detectedVillainPos = "BB"
-        } else if text.contains("button") || text.contains(" btn ") || text.hasSuffix(" btn") || text.contains("from btn") || text.contains("dealer") {
+        } else if text.contains("button") || text.contains(" btn ") || text.hasSuffix(" btn") || text.contains("from btn") || text.contains("dealer") || text.contains("hero btn") || text.contains("hero button") || text.contains("hero on button") {
             detectedHeroPos = "BTN"
             detectedVillainPos = "BB"
-        } else if text.contains("hijack") || text.contains(" hj ") || text.hasSuffix(" hj") {
+        } else if text.contains("hijack") || text.contains(" hj ") || text.hasSuffix(" hj") || text.contains("hero hj") || text.contains("hero hijack") {
             detectedHeroPos = "HJ"
             detectedVillainPos = "BTN"
-        } else if text.contains("lojack") || text.contains(" lj ") || text.hasSuffix(" lj") {
+        } else if text.contains("lojack") || text.contains(" lj ") || text.hasSuffix(" lj") || text.contains("hero lj") || text.contains("hero lojack") {
             detectedHeroPos = "LJ"
             detectedVillainPos = "CO"
-        } else if text.contains("middle position") || text.contains(" mp ") || text.hasSuffix(" mp") {
+        } else if text.contains("middle position") || text.contains(" mp ") || text.hasSuffix(" mp") || text.contains("hero mp") {
             detectedHeroPos = "MP"
             detectedVillainPos = "BTN"
-        } else if text.contains("under the gun plus 1") || text.contains("utg+1") || text.contains("utg plus one") {
+        } else if text.contains("under the gun plus 1") || text.contains("utg+1") || text.contains("utg plus one") || text.contains("hero utg+1") {
             detectedHeroPos = "UTG+1"
             detectedVillainPos = "BB"
-        } else if text.contains("under the gun") || text.contains(" utg ") || text.hasPrefix("utg ") || text.hasSuffix(" utg") {
+        } else if text.contains("under the gun") || text.contains(" utg ") || text.hasPrefix("utg ") || text.hasSuffix(" utg") || text.contains("hero utg") {
             detectedHeroPos = "UTG"
             detectedVillainPos = "BB"
-        } else if text.contains("small blind") || text.contains(" sb ") || text.hasPrefix("sb ") {
+        } else if text.contains("small blind") || text.contains(" sb ") || text.hasPrefix("sb ") || text.contains("hero sb") {
             detectedHeroPos = "SB"
             detectedVillainPos = "BB"
-        } else if text.contains("big blind") || text.contains(" bb ") || text.hasPrefix("bb ") {
+        } else if text.contains("big blind") || text.contains(" bb ") || text.hasPrefix("bb ") || text.contains("hero bb") {
             detectedHeroPos = "BB"
             detectedVillainPos = "BTN"
         }
@@ -181,10 +194,11 @@ public final class PokerSpeechParser: ObservableObject {
             "open", "opens", "opened", "opening", "open raise", "open-raise", "open raised",
             "iso", "isolated", "isolates", "isolating", "isolation", "iso raise",
             "raise", "raised", "raises", "raising", "raise to", "raised to",
-            "3-bet", "3bet", "3 bet", "three bet", "three-bet", "threebet",
-            "4-bet", "4bet", "4 bet", "four bet", "four-bet", "fourbet",
+            "3-bet", "3bet", "3 bet", "3!", "three bet", "three-bet", "threebet", "3b",
+            "4-bet", "4bet", "4 bet", "4!", "four bet", "four-bet", "fourbet", "4b",
             "squeeze", "squeezed", "squeezes", "squeezing",
-            "shove pre", "shoved pre", "jammed pre", "jam pre", "all in pre", "all-in pre"
+            "shove pre", "shoved pre", "jammed pre", "jam pre", "all in pre", "all-in pre",
+            "hero bet", "hero bets", "bets pre", "bet pre", "preflop bet", "pre flop bet", "pre-flop bet"
         ]
 
         var isPFR = false
@@ -193,15 +207,6 @@ public final class PokerSpeechParser: ObservableObject {
                 isPFR = true
                 break
             }
-        }
-
-        var isVPIP = true
-        if isPFR {
-            isVPIP = true
-        } else if text.contains("check my option") || text.contains("checked option") || text.contains("checked in big blind") || text.contains("free flop") || text.contains("walk") {
-            isVPIP = false
-        } else if text.contains("folded pre") || text.contains("fold preflop") {
-            isVPIP = false
         }
 
         // 4. Street Segmentation
@@ -233,6 +238,22 @@ public final class PokerSpeechParser: ObservableObject {
             preflopText = cleanSentence(text)
         }
 
+        // If hero bets in preflop or text mentions hero betting before flop
+        if !isPFR {
+            if preflopText.contains("bet") || preflopText.contains("bets") || text.contains("hero bet") || text.contains("hero bets") {
+                isPFR = true
+            }
+        }
+
+        var isVPIP = true
+        if isPFR {
+            isVPIP = true
+        } else if text.contains("check my option") || text.contains("checked option") || text.contains("checked in big blind") || text.contains("free flop") || text.contains("walk") {
+            isVPIP = false
+        } else if text.contains("folded pre") || text.contains("fold preflop") {
+            isVPIP = false
+        }
+
         // Format street actions
         let flopCards = extractBoardCards(from: flopText)
         let turnCard = extractBoardCards(from: turnText)
@@ -241,8 +262,12 @@ public final class PokerSpeechParser: ObservableObject {
         var defaultPreflop = "Hero (\(detectedHeroPos)) opens to $15 / \(detectedVillainPos) calls"
         if text.contains("iso") {
             defaultPreflop = "Limper / Hero (\(detectedHeroPos)) ISO raises to $20 / \(detectedVillainPos) calls"
-        } else if text.contains("3-bet") || text.contains("3bet") {
+        } else if text.contains("3-bet") || text.contains("3bet") || text.contains("3 bet") || text.contains("3!") {
             defaultPreflop = "\(detectedVillainPos) opens to $15 / Hero (\(detectedHeroPos)) 3-bets to $50 / \(detectedVillainPos) calls"
+        } else if text.contains("4-bet") || text.contains("4bet") || text.contains("4!") {
+            defaultPreflop = "Hero (\(detectedHeroPos)) opens to $15 / \(detectedVillainPos) 3-bets to $45 / Hero 4-bets to $110 / \(detectedVillainPos) calls"
+        } else if text.contains("hero bet") || text.contains("hero bets") || text.contains("bet") || text.contains("bets") {
+            defaultPreflop = "Hero (\(detectedHeroPos)) bets $15 / \(detectedVillainPos) calls"
         } else if !isPFR && isVPIP {
             defaultPreflop = "\(detectedVillainPos) raises to $12 / Hero (\(detectedHeroPos)) calls"
         }
@@ -315,7 +340,16 @@ public final class PokerSpeechParser: ObservableObject {
 
     private static func formatStreetAction(_ raw: String, defaultText: String) -> String {
         var cleaned = raw
-        cleaned = cleaned.replacingOccurrences(of: #"(\b(?:to|bets|calls|raises|raises to|check-raises to)\s+)(\d+)"#, with: "$1$$$2", options: .regularExpression)
+        cleaned = cleaned
+            .replacingOccurrences(of: "3!", with: "3-bet")
+            .replacingOccurrences(of: "3 !", with: "3-bet")
+            .replacingOccurrences(of: "4!", with: "4-bet")
+            .replacingOccurrences(of: "4 !", with: "4-bet")
+        cleaned = cleaned.replacingOccurrences(
+            of: #"(\b(?:to|bets|bet|calls|call|raises|raise|raises to|raise to|check-raises to|check-raise to|3-bets to|3-bet to|c-bets|c-bet|cbets|cbet)\s+)(\d+)"#,
+            with: "$1$$$2",
+            options: .regularExpression
+        )
         return cleaned.isEmpty ? defaultText : cleaned.capitalized
     }
 

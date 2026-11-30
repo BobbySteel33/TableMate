@@ -124,8 +124,9 @@ public final class Hand {
         let checkText = "\(tag) \(headline ?? "") \(preflopAction ?? "")".lowercased()
         let pfrKeywords = [
             "open", "opens", "opened", "opening", "iso", "isolated", "isolates", "isolation",
-            "raise", "raises", "raised", "raising", "3-bet", "3bet", "three-bet",
-            "4-bet", "4bet", "four-bet", "squeeze", "squeezed", "shove pre", "jammed pre", "pfr"
+            "raise", "raises", "raised", "raising", "3-bet", "3bet", "3 bet", "3!", "three-bet",
+            "4-bet", "4bet", "4 bet", "4!", "four-bet", "squeeze", "squeezed", "shove pre", "jammed pre", "pfr",
+            "hero bet", "hero bets", "bets pre", "bet pre", "preflop bet"
         ]
         for kw in pfrKeywords {
             if checkText.contains(kw) {
