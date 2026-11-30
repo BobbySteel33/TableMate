@@ -2,7 +2,8 @@ import SwiftUI
 import SwiftData
 import UserNotifications
 
-class AppDelegate: NSObject, UIApplicationDelegate {
+@MainActor
+final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey : Any]? = nil
