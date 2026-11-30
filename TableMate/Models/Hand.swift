@@ -117,6 +117,33 @@ public final class Hand {
         self.handNotes = handNotes
     }
 
+    // MARK: - Preflop & Stats Inferred Helpers (Self-healing)
+
+    public var effectivePfr: Bool {
+        if pfr { return true }
+        let checkText = "\(tag) \(headline ?? "") \(preflopAction ?? "")".lowercased()
+        let pfrKeywords = [
+            "open", "opens", "opened", "opening", "iso", "isolated", "isolates", "isolation",
+            "raise", "raises", "raised", "raising", "3-bet", "3bet", "three-bet",
+            "4-bet", "4bet", "four-bet", "squeeze", "squeezed", "shove pre", "jammed pre", "pfr"
+        ]
+        for kw in pfrKeywords {
+            if checkText.contains(kw) {
+                return true
+            }
+        }
+        return false
+    }
+
+    public var effectiveVpip: Bool {
+        if vpip || effectivePfr { return true }
+        let checkText = "\(tag) \(headline ?? "") \(preflopAction ?? "")".lowercased()
+        if checkText.contains("check my option") || checkText.contains("checked option") || checkText.contains("free flop") || checkText.contains("walk") || checkText.contains("folded pre") || checkText.contains("fold preflop") {
+            return false
+        }
+        return true
+    }
+
     // MARK: - Display Helpers
 
     public var displayTitle: String {

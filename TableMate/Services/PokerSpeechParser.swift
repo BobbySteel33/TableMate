@@ -120,6 +120,8 @@ public final class PokerSpeechParser: ObservableObject {
         public var riverAction: String
         public var handResult: String
         public var handNotes: String
+        public var vpip: Bool
+        public var pfr: Bool
     }
 
     public static func parseRawTranscript(_ rawText: String) -> ParsedPokerHand {
@@ -127,33 +129,42 @@ public final class PokerSpeechParser: ObservableObject {
 
         // 1. Identify Hero Position
         let positions = ["utg+1", "utg", "mp", "lj", "hj", "co", "btn", "sb", "bb"]
-        var detectedHeroPos = "BB"
-        var detectedVillainPos = "UTG"
+        var detectedHeroPos = "CO"
+        var detectedVillainPos = "BB"
 
-        if text.contains("big blind") || text.contains(" bb ") || text.hasPrefix("bb ") {
-            detectedHeroPos = "BB"
-        } else if text.contains("small blind") || text.contains(" sb ") || text.hasPrefix("sb ") {
-            detectedHeroPos = "SB"
-        } else if text.contains("button") || text.contains(" btn ") || text.contains("dealer") {
-            detectedHeroPos = "BTN"
-        } else if text.contains("cutoff") || text.contains(" co ") {
+        if text.contains("cutoff") || text.contains(" co ") || text.hasSuffix(" co") || text.contains("from co") {
             detectedHeroPos = "CO"
-        } else if text.contains("hijack") || text.contains(" hj ") {
+            detectedVillainPos = "BB"
+        } else if text.contains("button") || text.contains(" btn ") || text.hasSuffix(" btn") || text.contains("from btn") || text.contains("dealer") {
+            detectedHeroPos = "BTN"
+            detectedVillainPos = "BB"
+        } else if text.contains("hijack") || text.contains(" hj ") || text.hasSuffix(" hj") {
             detectedHeroPos = "HJ"
-        } else if text.contains("lojack") || text.contains(" lj ") {
+            detectedVillainPos = "BTN"
+        } else if text.contains("lojack") || text.contains(" lj ") || text.hasSuffix(" lj") {
             detectedHeroPos = "LJ"
-        } else if text.contains("middle position") || text.contains(" mp ") {
+            detectedVillainPos = "CO"
+        } else if text.contains("middle position") || text.contains(" mp ") || text.hasSuffix(" mp") {
             detectedHeroPos = "MP"
+            detectedVillainPos = "BTN"
         } else if text.contains("under the gun plus 1") || text.contains("utg+1") || text.contains("utg plus one") {
             detectedHeroPos = "UTG+1"
-        } else if text.contains("under the gun") || text.contains(" utg ") || text.hasPrefix("utg ") {
+            detectedVillainPos = "BB"
+        } else if text.contains("under the gun") || text.contains(" utg ") || text.hasPrefix("utg ") || text.hasSuffix(" utg") {
             detectedHeroPos = "UTG"
+            detectedVillainPos = "BB"
+        } else if text.contains("small blind") || text.contains(" sb ") || text.hasPrefix("sb ") {
+            detectedHeroPos = "SB"
+            detectedVillainPos = "BB"
+        } else if text.contains("big blind") || text.contains(" bb ") || text.hasPrefix("bb ") {
+            detectedHeroPos = "BB"
+            detectedVillainPos = "BTN"
         }
 
-        // Identify villain position
+        // Identify villain position if explicitly stated
         for p in positions.reversed() {
             let upper = p.uppercased()
-            if upper != detectedHeroPos && (text.contains(p) || (p == "btn" && text.contains("button")) || (p == "co" && text.contains("cutoff")) || (p == "utg" && text.contains("under the gun"))) {
+            if upper != detectedHeroPos && (text.contains("vs " + p) || text.contains("against " + p) || (p == "btn" && text.contains("vs button")) || (p == "bb" && text.contains("vs big blind"))) {
                 detectedVillainPos = upper
                 break
             }
@@ -162,21 +173,38 @@ public final class PokerSpeechParser: ObservableObject {
         // 2. Identify Hero Cards
         var detectedHeroCards = extractPokerCards(from: rawText)
         if detectedHeroCards.isEmpty {
-            // Check for shorthand like "5 4 offsuit", "AK suited", "pocket kings", "pocket tens"
-            if text.contains("pocket aces") || text.contains("aces") { detectedHeroCards = "A-A" }
-            else if text.contains("pocket kings") || text.contains("kings") { detectedHeroCards = "K-K" }
-            else if text.contains("pocket queens") || text.contains("queens") { detectedHeroCards = "Q-Q" }
-            else if text.contains("pocket jacks") || text.contains("jacks") { detectedHeroCards = "J-J" }
-            else if text.contains("pocket tens") || text.contains("tens") { detectedHeroCards = "T-T" }
-            else if text.contains("pocket eights") || text.contains("eights") { detectedHeroCards = "8-8" }
-            else if text.contains("5 4") || text.contains("54") { detectedHeroCards = "5♣ 4♦" }
-            else if text.contains("8 7") || text.contains("87") { detectedHeroCards = "8♠ 7♠" }
-            else if text.contains("ace king") || text.contains("ak") { detectedHeroCards = "A♠ K♦" }
-            else if text.contains("king queen") || text.contains("kq") { detectedHeroCards = "K♥ Q♥" }
-            else { detectedHeroCards = "A♠ K♦" }
+            detectedHeroCards = "K♠ Q♥"
         }
 
-        // 3. Street Segmentation
+        // 3. PFR (Pre-Flop Raise) & VPIP Rule Engine
+        let pfrKeywords = [
+            "open", "opens", "opened", "opening", "open raise", "open-raise", "open raised",
+            "iso", "isolated", "isolates", "isolating", "isolation", "iso raise",
+            "raise", "raised", "raises", "raising", "raise to", "raised to",
+            "3-bet", "3bet", "3 bet", "three bet", "three-bet", "threebet",
+            "4-bet", "4bet", "4 bet", "four bet", "four-bet", "fourbet",
+            "squeeze", "squeezed", "squeezes", "squeezing",
+            "shove pre", "shoved pre", "jammed pre", "jam pre", "all in pre", "all-in pre"
+        ]
+
+        var isPFR = false
+        for kw in pfrKeywords {
+            if text.contains(kw) {
+                isPFR = true
+                break
+            }
+        }
+
+        var isVPIP = true
+        if isPFR {
+            isVPIP = true
+        } else if text.contains("check my option") || text.contains("checked option") || text.contains("checked in big blind") || text.contains("free flop") || text.contains("walk") {
+            isVPIP = false
+        } else if text.contains("folded pre") || text.contains("fold preflop") {
+            isVPIP = false
+        }
+
+        // 4. Street Segmentation
         var preflopText = ""
         var flopText = ""
         var turnText = ""
@@ -205,48 +233,57 @@ public final class PokerSpeechParser: ObservableObject {
             preflopText = cleanSentence(text)
         }
 
-        // Convert street texts to formatted poker actions
+        // Format street actions
         let flopCards = extractBoardCards(from: flopText)
         let turnCard = extractBoardCards(from: turnText)
         let riverCard = extractBoardCards(from: riverText)
 
-        let formattedPreflop = formatStreetAction(preflopText, defaultText: "\(detectedVillainPos) raises to $7 / Hero (\(detectedHeroPos)) calls")
-        let formattedFlop = flopText.isEmpty ? "" : "Flop\(flopCards.isEmpty ? "" : " – " + flopCards)\n" + formatStreetAction(flopText, defaultText: "\(detectedVillainPos) bets $10 / Hero calls")
-        let formattedTurn = turnText.isEmpty ? "" : "Turn\(turnCard.isEmpty ? "" : " – " + turnCard)\n" + formatStreetAction(turnText, defaultText: "Hero check-raises to $75 / \(detectedVillainPos) folds")
-        let formattedRiver = riverText.isEmpty || riverText == "Not reached" ? "River – Not reached (hand ends on turn)" : "River\(riverCard.isEmpty ? "" : " – " + riverCard)\n" + formatStreetAction(riverText, defaultText: "Hero checks")
+        var defaultPreflop = "Hero (\(detectedHeroPos)) opens to $15 / \(detectedVillainPos) calls"
+        if text.contains("iso") {
+            defaultPreflop = "Limper / Hero (\(detectedHeroPos)) ISO raises to $20 / \(detectedVillainPos) calls"
+        } else if text.contains("3-bet") || text.contains("3bet") {
+            defaultPreflop = "\(detectedVillainPos) opens to $15 / Hero (\(detectedHeroPos)) 3-bets to $50 / \(detectedVillainPos) calls"
+        } else if !isPFR && isVPIP {
+            defaultPreflop = "\(detectedVillainPos) raises to $12 / Hero (\(detectedHeroPos)) calls"
+        }
 
-        // 4. Outcome & Pot Detection
+        let formattedPreflop = formatStreetAction(preflopText, defaultText: defaultPreflop)
+        let formattedFlop = flopText.isEmpty ? "" : "Flop\(flopCards.isEmpty ? "" : " – " + flopCards)\n" + formatStreetAction(flopText, defaultText: "Hero c-bets $20 / \(detectedVillainPos) calls")
+        let formattedTurn = turnText.isEmpty ? "" : "Turn\(turnCard.isEmpty ? "" : " – " + turnCard)\n" + formatStreetAction(turnText, defaultText: "Hero bets $55 / \(detectedVillainPos) folds")
+        let formattedRiver = riverText.isEmpty || riverText == "Not reached" ? "River – Not reached (pot scooped on turn)" : "River\(riverCard.isEmpty ? "" : " – " + riverCard)\n" + formatStreetAction(riverText, defaultText: "Hero bets $120 / \(detectedVillainPos) calls")
+
+        // 5. Outcome & Pot Detection
         var outcome: HandOutcome = .won
-        if text.contains("lost") || text.contains("loses") || text.contains("cooler") || text.contains("mucked") || text.contains("full house beats") {
+        if text.contains("lost") || text.contains("loses") || text.contains("cooler") || text.contains("mucked") || text.contains("beats me") {
             outcome = .lost
-        } else if text.contains("whiff") || text.contains("missed") || text.contains("folded") && !text.contains("villain folded") {
+        } else if text.contains("whiff") || text.contains("missed") || (text.contains("folded") && !text.contains("villain folded") && !text.contains("he folded")) {
             outcome = .whiffed
-        } else if flopText.isEmpty && (text.contains("won") || text.contains("folds")) {
+        } else if flopText.isEmpty && (text.contains("won") || text.contains("folds") || text.contains("takes down")) {
             outcome = .wonPreflop
         }
 
         // Detect Pot Size
-        var pot: Double = 74
+        var pot: Double = 95
         if let match = text.range(of: #"\$?(\d{2,4})\s*(pot|dollars|\$)"#, options: .regularExpression) {
             let sub = String(text[match]).filter { "0123456789".contains($0) }
             if let p = Double(sub), p > 0 { pot = p }
         }
 
-        // 5. Headline Generation
-        var headline = "Hand vs \(detectedVillainPos)"
-        if text.contains("check-raise") || text.contains("check raise") {
+        // 6. Headline Generation
+        var headline = "\(detectedHeroCards) from \(detectedHeroPos)"
+        if text.contains("iso") {
+            headline = "\(detectedHeroCards) ISO from \(detectedHeroPos)"
+        } else if isPFR {
+            headline = "\(detectedHeroCards) open from \(detectedHeroPos)"
+        } else if text.contains("check-raise") || text.contains("check raise") {
             headline = "Check-raise on the turn takes the $\(Int(pot)) pot"
-        } else if text.contains("double barrel") || (text.contains("barrel") && text.contains("turn")) {
-            headline = "Double barrel wins the $\(Int(pot)) pot"
         } else if outcome == .lost {
-            headline = "Tough cooler loses -$\(Int(pot / 2))"
-        } else if outcome == .wonPreflop {
-            headline = "Preflop aggression takes down pot"
+            headline = "\(detectedHeroCards) cooler loses -$\(Int(pot / 2))"
         } else if outcome == .won {
-            headline = "Takes down $\(Int(pot)) pot against \(detectedVillainPos)"
+            headline = "\(detectedHeroCards) wins $\(Int(pot)) pot from \(detectedHeroPos)"
         }
 
-        let resultSummary = "Hero \(outcome == .won || outcome == .wonPreflop ? "takes down the $\(Int(pot)) pot" : (outcome == .lost ? "loses to rivered hand" : "mucks hand"))."
+        let resultSummary = "Hero \(outcome == .won || outcome == .wonPreflop ? "takes down the $\(Int(pot)) pot" : (outcome == .lost ? "loses -$\(Int(pot / 2))" : "mucks hand"))."
 
         return ParsedPokerHand(
             headline: headline,
@@ -263,7 +300,9 @@ public final class PokerSpeechParser: ObservableObject {
             turnAction: formattedTurn,
             riverAction: formattedRiver,
             handResult: resultSummary,
-            handNotes: "Dictated via voice in Table Mate."
+            handNotes: "Dictated via voice in Table Mate.",
+            vpip: isVPIP,
+            pfr: isPFR
         )
     }
 
@@ -276,7 +315,6 @@ public final class PokerSpeechParser: ObservableObject {
 
     private static func formatStreetAction(_ raw: String, defaultText: String) -> String {
         var cleaned = raw
-        // Insert dollar signs before standalone numbers: "to 7" -> "to $7", "bets 10" -> "bets $10"
         cleaned = cleaned.replacingOccurrences(of: #"(\b(?:to|bets|calls|raises|raises to|check-raises to)\s+)(\d+)"#, with: "$1$$$2", options: .regularExpression)
         return cleaned.isEmpty ? defaultText : cleaned.capitalized
     }
@@ -290,7 +328,6 @@ public final class PokerSpeechParser: ObservableObject {
         for i in 0..<words.count {
             let w = words[i].lowercased()
             if let rank = ranks[w] {
-                // Check if next words contain suit
                 var suit = "♠"
                 if i + 2 < words.count && words[i + 1].lowercased() == "of" {
                     let next = words[i + 2].lowercased()
@@ -305,6 +342,63 @@ public final class PokerSpeechParser: ObservableObject {
     }
 
     private static func extractPokerCards(from text: String) -> String {
+        let lower = text.lowercased()
+
+        // 1. Check for standard poker notation shorthand (e.g. "KJs", "KK", "AKo", "T9s", "76s", "54s")
+        if let regex = try? NSRegularExpression(pattern: #"\b([akqjt2-9])([akqjt2-9])([so]?)\b"#, options: .caseInsensitive) {
+            let nsString = lower as NSString
+            let matches = regex.matches(in: lower, options: [], range: NSRange(location: 0, length: nsString.length))
+            if let first = matches.first {
+                let r1 = nsString.substring(with: first.range(at: 1)).uppercased()
+                let r2 = nsString.substring(with: first.range(at: 2)).uppercased()
+                let suitType = first.range(at: 3).length > 0 ? nsString.substring(with: first.range(at: 3)).lowercased() : ""
+
+                if r1 == r2 {
+                    return "\(r1)♠ \(r2)♦"
+                } else if suitType == "s" || lower.contains("suited") {
+                    return "\(r1)♠ \(r2)♠"
+                } else {
+                    return "\(r1)♠ \(r2)♦"
+                }
+            }
+        }
+
+        // 2. Spoken phrases for pocket pairs
+        if lower.contains("pocket aces") || lower.contains("aces") { return "A♠ A♥" }
+        if lower.contains("pocket kings") || lower.contains("kings") { return "K♠ K♦" }
+        if lower.contains("pocket queens") || lower.contains("queens") { return "Q♠ Q♥" }
+        if lower.contains("pocket jacks") || lower.contains("jacks") { return "J♠ J♦" }
+        if lower.contains("pocket tens") || lower.contains("tens") { return "T♠ T♦" }
+        if lower.contains("pocket eights") || lower.contains("eights") { return "8♠ 8♣" }
+        if lower.contains("pocket sevens") || lower.contains("sevens") { return "7♠ 7♦" }
+
+        // 3. Spoken two cards
+        if lower.contains("king jack") || lower.contains("kj") {
+            return lower.contains("suited") ? "K♠ J♠" : "K♠ J♦"
+        }
+        if lower.contains("ace king") || lower.contains("ak") {
+            return lower.contains("suited") ? "A♠ K♠" : "A♠ K♦"
+        }
+        if lower.contains("king queen") || lower.contains("kq") {
+            return lower.contains("suited") ? "K♥ Q♥" : "K♠ Q♦"
+        }
+        if lower.contains("ace queen") || lower.contains("aq") {
+            return lower.contains("suited") ? "A♠ Q♠" : "A♠ Q♦"
+        }
+        if lower.contains("jack ten") || lower.contains("jt") {
+            return lower.contains("suited") ? "J♠ T♠" : "J♠ T♦"
+        }
+        if lower.contains("ten nine") || lower.contains("t9") {
+            return lower.contains("suited") ? "T♠ 9♠" : "T♠ 9♦"
+        }
+        if lower.contains("eight seven") || lower.contains("87") {
+            return lower.contains("suited") ? "8♠ 7♠" : "8♠ 7♦"
+        }
+        if lower.contains("five four") || lower.contains("54") {
+            return lower.contains("suited") ? "5♣ 4♦" : "5♠ 4♦"
+        }
+
+        // 4. Board fallback
         let board = extractBoardCards(from: text)
         let parts = board.components(separatedBy: " ")
         if parts.count >= 2 {

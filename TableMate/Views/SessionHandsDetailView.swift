@@ -148,8 +148,8 @@ public struct SessionHandsDetailView: View {
                     let newHand = Hand(
                         sessionId: session.id,
                         tag: parsed.headline,
-                        vpip: true,
-                        pfr: false,
+                        vpip: parsed.vpip,
+                        pfr: parsed.pfr,
                         outcome: parsed.outcome,
                         createdAt: Date(),
                         heroPosition: parsed.heroPosition,
@@ -308,6 +308,24 @@ public struct SessionHandsDetailView: View {
                         if let cards = hand.heroCards, !cards.isEmpty {
                             Text(styledPokerText(cards))
                                 .font(.system(size: 12, weight: .bold))
+                        }
+
+                        if hand.effectivePfr {
+                            Text("PFR")
+                                .font(.system(size: 9, weight: .black))
+                                .foregroundColor(PokerTheme.winGold)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 2)
+                                .background(PokerTheme.winGold.opacity(0.18))
+                                .cornerRadius(4)
+                        } else if hand.effectiveVpip {
+                            Text("VPIP")
+                                .font(.system(size: 9, weight: .black))
+                                .foregroundColor(PokerTheme.primaryGreen)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 2)
+                                .background(PokerTheme.primaryGreen.opacity(0.18))
+                                .cornerRadius(4)
                         }
                     }
                 }

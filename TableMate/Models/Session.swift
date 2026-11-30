@@ -92,7 +92,7 @@ public final class Session {
     }
 
     public var vpipCount: Int {
-        hands.filter { $0.vpip }.count
+        hands.filter { $0.effectiveVpip }.count
     }
 
     /// VPIP calculated against actual hands dealt to the player in live poker
@@ -103,7 +103,7 @@ public final class Session {
     }
 
     public var pfrCount: Int {
-        hands.filter { $0.pfr }.count
+        hands.filter { $0.effectivePfr }.count
     }
 
     /// PFR calculated against actual hands dealt to the player in live poker

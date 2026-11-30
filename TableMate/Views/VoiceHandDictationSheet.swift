@@ -194,6 +194,31 @@ public struct VoiceHandDictationSheet: View {
                 }
             }
 
+            // VPIP & PFR Indicators
+            HStack(spacing: 8) {
+                HStack(spacing: 4) {
+                    Image(systemName: parsed.vpip ? "checkmark.circle.fill" : "xmark.circle")
+                    Text("VPIP")
+                }
+                .font(.system(size: 11, weight: .bold))
+                .foregroundColor(parsed.vpip ? PokerTheme.primaryGreen : PokerTheme.textMuted)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(PokerTheme.subCardBackground)
+                .cornerRadius(6)
+
+                HStack(spacing: 4) {
+                    Image(systemName: parsed.pfr ? "bolt.fill" : "circle")
+                    Text(parsed.pfr ? "PFR (Raise)" : "No PFR (Call/Limp)")
+                }
+                .font(.system(size: 11, weight: .bold))
+                .foregroundColor(parsed.pfr ? PokerTheme.winGold : PokerTheme.textMuted)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(PokerTheme.subCardBackground)
+                .cornerRadius(6)
+            }
+
             Divider().background(PokerTheme.cardBorder)
 
             // Street Previews

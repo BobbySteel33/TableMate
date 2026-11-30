@@ -24,6 +24,8 @@ public struct HandEditSheetView: View {
     @State private var riverAction: String = ""
     @State private var handResult: String = ""
     @State private var handNotes: String = ""
+    @State private var vpip: Bool = true
+    @State private var pfr: Bool = false
     @State private var showingVoiceDictation: Bool = false
 
     private let positions = ["UTG", "UTG+1", "MP", "LJ", "HJ", "CO", "BTN", "SB", "BB"]
@@ -166,6 +168,21 @@ public struct HandEditSheetView: View {
                     }
                     .listRowBackground(PokerTheme.cardBackground)
 
+                    Section("Preflop Statistics") {
+                        Toggle("VPIP (Voluntarily Put $ in Pot)", isOn: $vpip)
+                            .tint(PokerTheme.primaryGreen)
+                            .onChange(of: vpip) { _, newVal in
+                                if !newVal { pfr = false }
+                            }
+
+                        Toggle("PFR (Pre-Flop Raise)", isOn: $pfr)
+                            .tint(PokerTheme.winGold)
+                            .onChange(of: pfr) { _, newVal in
+                                if newVal { vpip = true }
+                            }
+                    }
+                    .listRowBackground(PokerTheme.cardBackground)
+
                     Section("Villains") {
                         TextField("e.g. UTG – Stack $250 (raised $7 preflop, bet flop...)", text: $villainsDetail, axis: .vertical)
                             .foregroundColor(PokerTheme.textPrimary)
@@ -273,6 +290,8 @@ public struct HandEditSheetView: View {
         villainPosition = parsed.villainPosition
         heroCards = parsed.heroCards
         outcome = parsed.outcome
+        vpip = parsed.vpip
+        pfr = parsed.pfr
         if let pot = parsed.potSize {
             potSizeText = "\(Int(pot))"
         }
@@ -297,6 +316,8 @@ public struct HandEditSheetView: View {
         villainPosition = h.villainPosition ?? "UTG"
         heroCards = h.heroCards ?? ""
         outcome = h.outcome ?? .won
+        vpip = h.vpip
+        pfr = h.pfr
         if let pot = h.potSize {
             potSizeText = "\(Int(pot))"
         }
@@ -326,6 +347,8 @@ public struct HandEditSheetView: View {
             hand.villainPosition = villainPosition
             hand.heroCards = heroCards.trimmingCharacters(in: .whitespaces)
             hand.outcome = outcome
+            hand.vpip = vpip
+            hand.pfr = pfr
             hand.potSize = pot
             hand.profitLoss = pl
             hand.effectiveStacks = effectiveStacksText.trimmingCharacters(in: .whitespaces)
@@ -340,8 +363,8 @@ public struct HandEditSheetView: View {
             let newHand = Hand(
                 sessionId: session.id,
                 tag: headline.isEmpty ? "New Hand" : headline,
-                vpip: true,
-                pfr: false,
+                vpip: vpip,
+                pfr: pfr,
                 outcome: outcome,
                 createdAt: Date(),
                 heroPosition: heroPosition,
