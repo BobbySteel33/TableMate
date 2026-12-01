@@ -131,6 +131,20 @@ public struct SessionSummaryView: View {
                 .font(.system(size: 14, weight: .medium))
                 .foregroundColor(PokerTheme.textSecondary)
 
+            HStack(spacing: 6) {
+                Image(systemName: "clock")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(PokerTheme.winGold)
+                Text(session.timeRangeFormatted)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(PokerTheme.textPrimary)
+                Text("•")
+                    .foregroundColor(PokerTheme.textMuted)
+                Text(session.elapsedFormatted)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(PokerTheme.textSecondary)
+            }
+
             // Net Badge (Matching Mockup 4: BREAK EVEN • Net $0)
             netBadge
         }
@@ -265,6 +279,42 @@ public struct SessionSummaryView: View {
                     .foregroundColor(net >= 0 ? PokerTheme.primaryGreen : PokerTheme.lossRed)
             }
             .padding(.top, 4)
+
+            Divider().background(PokerTheme.cardBorder)
+
+            // Session Start / End / Duration row
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("START")
+                        .font(.system(size: 10, weight: .black))
+                        .foregroundColor(PokerTheme.textMuted)
+                    Text(session.startTimeFormatted)
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(PokerTheme.textPrimary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("END")
+                        .font(.system(size: 10, weight: .black))
+                        .foregroundColor(PokerTheme.textMuted)
+                    Text(session.endTimeFormatted ?? (session.status == .paused ? "Paused" : "Live"))
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(session.endTimeFormatted != nil ? PokerTheme.textPrimary : PokerTheme.winGold)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text("DURATION")
+                        .font(.system(size: 10, weight: .black))
+                        .foregroundColor(PokerTheme.textMuted)
+                    Text(session.elapsedFormatted)
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(PokerTheme.primaryGreen)
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .padding(.top, 2)
         }
         .pokerCard(padding: 16, cornerRadius: 18)
     }
@@ -606,6 +656,7 @@ public struct SessionSummaryView: View {
         Table Mate Session Summary
         Venue: \(session.venue) (\(session.game))
         Date: \(session.dateFormatted)
+        Time: \(session.timeRangeFormatted)
         Duration: \(session.elapsedFormatted)
         Buy-in: $\(Int(session.buyIn)) | Cash-out: $\(Int(session.cashOut ?? session.buyIn))
         Net: \(session.net >= 0 ? "+$\(Int(session.net))" : "-$\(Int(abs(session.net)))")

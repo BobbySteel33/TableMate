@@ -891,7 +891,13 @@
         const co = s.cash_out !== null && s.cash_out !== undefined ? parseFloat(s.cash_out) : bi;
         totalBuyIn += bi;
         totalCashOut += co;
-        totalMinutes += parseInt(s.planned_length_minutes) || 240;
+        const sDate = s.created_at ? new Date(s.created_at) : null;
+        const eDate = s.ended_at ? new Date(s.ended_at) : null;
+        if (sDate && eDate && eDate > sDate) {
+          totalMinutes += Math.max(1, Math.round((eDate - sDate) / 60000));
+        } else {
+          totalMinutes += parseInt(s.planned_length_minutes) || 240;
+        }
       });
 
       const net = totalCashOut - totalBuyIn;
@@ -926,18 +932,30 @@
           const co = s.cash_out !== null && s.cash_out !== undefined ? parseFloat(s.cash_out) : bi;
           const sNet = co - bi;
           const sDate = new Date(s.created_at);
+          const eDate = s.ended_at ? new Date(s.ended_at) : null;
           const dateStr = sDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-          const timeStr = sDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+          const startTimeStr = sDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+          const endTimeStr = eDate ? eDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : null;
+          const timeRangeStr = endTimeStr ? `${startTimeStr} – ${endTimeStr}` : `Started ${startTimeStr}`;
+
+          let durationMins = parseInt(s.planned_length_minutes) || 240;
+          if (eDate && eDate > sDate) {
+            durationMins = Math.max(1, Math.round((eDate - sDate) / 60000));
+          }
+          const dHrs = Math.floor(durationMins / 60);
+          const dMins = durationMins % 60;
+          const durationStr = `${dHrs}h ${String(dMins).padStart(2, '0')}m`;
+          const durationHours = Math.max(durationMins / 60, 0.25);
 
           const tr = document.createElement('tr');
           tr.className = 'hover:bg-[#0f2a19] transition';
           tr.innerHTML = `
-            <td class="py-3.5 px-4 font-bold text-white">${dateStr} <span class="block text-[10px] font-normal text-gray-500">${timeStr}</span></td>
-            <td class="py-3.5 px-3">4h 00m</td>
+            <td class="py-3.5 px-4 font-bold text-white">${dateStr} <span class="block text-[11px] font-medium text-emerald-300/80">${timeRangeStr}</span></td>
+            <td class="py-3.5 px-3">${durationStr}</td>
             <td class="py-3.5 px-4 font-medium">${s.game || "$1/$2 NLH"} · ${s.venue || "Casino"}</td>
             <td class="py-3.5 px-3 font-semibold text-white">1/2</td>
             <td class="py-3.5 px-4 text-right font-extrabold mono ${sNet >= 0 ? 'text-emerald-400' : 'text-red-400'}">${sNet >= 0 ? '+$' : '-$'}${Math.abs(sNet).toFixed(2)}</td>
-            <td class="py-3.5 px-4 text-right mono ${sNet >= 0 ? 'text-emerald-400' : 'text-red-400'}">${sNet >= 0 ? '+$' : '-$'}${Math.abs(sNet / 4).toFixed(2)}/hr</td>
+            <td class="py-3.5 px-4 text-right mono ${sNet >= 0 ? 'text-emerald-400' : 'text-red-400'}">${sNet >= 0 ? '+$' : '-$'}${Math.abs(sNet / durationHours).toFixed(2)}/hr</td>
             <td class="py-3.5 px-4 text-center"><span class="inline-block w-12 h-1.5 ${sNet >= 0 ? 'bg-emerald-500' : 'bg-red-500'} rounded-full"></span></td>
           `;
           tbody.appendChild(tr);

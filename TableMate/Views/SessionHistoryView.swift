@@ -40,9 +40,9 @@ public struct SessionHistoryView: View {
                                             Text("\(session.venue) • \(session.game)")
                                                 .font(.system(size: 16, weight: .bold))
                                                 .foregroundColor(PokerTheme.textPrimary)
-                                            Text(session.dateFormatted)
-                                                .font(.system(size: 12))
-                                                .foregroundColor(PokerTheme.textMuted)
+                                            Text("\(session.dateFormatted) • \(session.timeRangeFormatted)")
+                                                .font(.system(size: 12, weight: .medium))
+                                                .foregroundColor(PokerTheme.textSecondary)
                                         }
 
                                         Spacer()
@@ -56,7 +56,7 @@ public struct SessionHistoryView: View {
                                     Divider().background(PokerTheme.cardBorder)
 
                                     HStack {
-                                        Text("\(session.handsCount) hands")
+                                        Text("\(session.handsCount) hands • \(session.elapsedFormatted)")
                                             .font(.system(size: 12, weight: .semibold))
                                             .foregroundColor(PokerTheme.textSecondary)
                                         Spacer()

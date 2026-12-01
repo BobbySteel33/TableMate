@@ -874,6 +874,10 @@ public struct LiveSessionView: View {
                         .foregroundColor(PokerTheme.textSecondary)
                     Text("•")
                         .foregroundColor(PokerTheme.textMuted)
+                    Text("Started \(session.startTimeFormatted)")
+                        .foregroundColor(PokerTheme.textSecondary)
+                    Text("•")
+                        .foregroundColor(PokerTheme.textMuted)
                     Text(session.status == .active ? "Live Session" : "Paused Break")
                         .foregroundColor(session.status == .active ? PokerTheme.primaryGreen : PokerTheme.winGold)
                 }

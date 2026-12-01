@@ -220,9 +220,12 @@ public struct HomeView: View {
                         Text(session.status == .active ? "LIVE SESSION IN PROGRESS" : "SESSION PAUSED (BREAK)")
                             .font(.system(size: 11, weight: .black))
                             .foregroundColor(session.status == .active ? PokerTheme.primaryGreen : PokerTheme.winGold)
-                        Text("\(session.venue) • \(session.game) • \(session.elapsedFormatted)")
+                        Text("\(session.venue) • \(session.game)")
                             .font(.system(size: 15, weight: .bold))
                             .foregroundColor(PokerTheme.textPrimary)
+                        Text("Started \(session.startTimeFormatted) • \(session.elapsedFormatted)")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(PokerTheme.textSecondary)
                     }
 
                     Spacer()
@@ -488,19 +491,34 @@ public struct HomeView: View {
                         .foregroundColor(PokerTheme.textSecondary)
                 }
 
-                HStack(spacing: 8) {
+                HStack(spacing: 6) {
                     Text(session.dateFormatted)
                         .font(.system(size: 12))
                         .foregroundColor(PokerTheme.textMuted)
                     Text("•")
                         .foregroundColor(PokerTheme.textMuted)
-                    Text("\(session.handsCount) hands")
-                        .font(.system(size: 12))
+                    Text(session.timeRangeFormatted)
+                        .font(.system(size: 12, weight: .medium))
                         .foregroundColor(PokerTheme.textSecondary)
+                }
+
+                HStack(spacing: 6) {
+                    Text("\(session.handsCount) hands")
+                        .font(.system(size: 11))
+                        .foregroundColor(PokerTheme.textSecondary)
+                    Text("•")
+                        .foregroundColor(PokerTheme.textMuted)
+                    Text(session.elapsedFormatted)
+                        .font(.system(size: 11))
+                        .foregroundColor(PokerTheme.textMuted)
                     if session.status == .active {
                         Text("• LIVE")
                             .font(.system(size: 11, weight: .bold))
                             .foregroundColor(PokerTheme.primaryGreen)
+                    } else if session.status == .paused {
+                        Text("• PAUSED")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(PokerTheme.winGold)
                     }
                 }
             }
@@ -644,20 +662,26 @@ public struct PastSessionsListView: View {
                         .foregroundColor(PokerTheme.textSecondary)
                 }
 
-                HStack(spacing: 8) {
+                HStack(spacing: 6) {
                     Text(session.dateFormatted)
                         .font(.system(size: 12))
                         .foregroundColor(PokerTheme.textMuted)
                     Text("•")
                         .foregroundColor(PokerTheme.textMuted)
+                    Text(session.timeRangeFormatted)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(PokerTheme.textSecondary)
+                }
+
+                HStack(spacing: 6) {
                     Text("\(session.handsCount) hands")
-                        .font(.system(size: 12))
+                        .font(.system(size: 11))
                         .foregroundColor(PokerTheme.textSecondary)
                     Text("•")
                         .foregroundColor(PokerTheme.textMuted)
                     Text(session.elapsedFormatted)
-                        .font(.system(size: 12))
-                        .foregroundColor(PokerTheme.textSecondary)
+                        .font(.system(size: 11))
+                        .foregroundColor(PokerTheme.textMuted)
                 }
             }
 

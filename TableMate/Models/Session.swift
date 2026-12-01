@@ -155,6 +155,22 @@ public final class Session {
         }
     }
 
+    public var startTimeFormatted: String {
+        createdAt.formatted(date: .omitted, time: .shortened)
+    }
+
+    public var endTimeFormatted: String? {
+        endedAt?.formatted(date: .omitted, time: .shortened)
+    }
+
+    public var timeRangeFormatted: String {
+        if let end = endTimeFormatted {
+            return "\(startTimeFormatted) – \(end)"
+        } else {
+            return "Started \(startTimeFormatted)"
+        }
+    }
+
     /// Estimated hands dealt based on ~30 hands per hour live low-stakes pace
     public var handsDealtEstimate: Int {
         let hours = elapsedSeconds / 3600.0
