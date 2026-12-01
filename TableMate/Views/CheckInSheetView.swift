@@ -556,8 +556,10 @@ public struct CheckInSheetView: View {
         modelContext.insert(checkIn)
         session.checkIns.append(checkIn)
 
-        if !noHandsPlayedThisInterval {
-            let trimmed = handTag.trimmingCharacters(in: .whitespaces)
+        let trimmed = handTag.trimmingCharacters(in: .whitespaces)
+        let hasHandInput = (selectedOutcome != nil) || isSplitPot || !trimmed.isEmpty
+
+        if !noHandsPlayedThisInterval && hasHandInput {
             let finalTag = trimmed.isEmpty ? "Hand #\(session.hands.count + 1)" : trimmed
             let hand = Hand(
                 sessionId: session.id,
@@ -576,6 +578,9 @@ public struct CheckInSheetView: View {
         }
 
         try? modelContext.save()
+        Task {
+            await SupabaseSyncManager.shared.syncSession(session)
+        }
         dismiss()
     }
 

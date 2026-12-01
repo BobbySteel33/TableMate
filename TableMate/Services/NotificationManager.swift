@@ -77,7 +77,7 @@ public final class NotificationManager: NSObject, ObservableObject, UNUserNotifi
 
             let content = UNMutableNotificationContent()
             content.title = "Table Mate Check-in #\(i)"
-            content.body = "Time to log hands for \(session.venue) \(session.game). Quick tap answers in under 10s!"
+            content.body = "How are you feeling? Tap to log your mood & hands for \(session.venue) \(session.game)."
             content.sound = UNNotificationSound.default
             content.interruptionLevel = .timeSensitive
             content.categoryIdentifier = Self.checkInCategoryIdentifier
@@ -126,7 +126,7 @@ public final class NotificationManager: NSObject, ObservableObject, UNUserNotifi
 
             let content = UNMutableNotificationContent()
             content.title = "Table Mate Check-in #\(checkInNumber)"
-            content.body = "Break over! Time to log hands for \(session.venue) \(session.game)."
+            content.body = "Break over! How are you feeling? Tap to check in for \(session.venue) \(session.game)."
             content.sound = UNNotificationSound.default
             content.interruptionLevel = .timeSensitive
             content.categoryIdentifier = Self.checkInCategoryIdentifier
@@ -161,12 +161,23 @@ public final class NotificationManager: NSObject, ObservableObject, UNUserNotifi
 
     // MARK: - UNUserNotificationCenterDelegate
 
-    // Present notification while app is in foreground
+    // Present notification while app is in foreground AND trigger in-app check-in prompt
     nonisolated public func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification,
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
+        let userInfo = notification.request.content.userInfo
+        let checkInNum = userInfo[Self.notificationCheckInNumberKey] as? Int
+        let sessionIdStr = userInfo[Self.notificationSessionIdKey] as? String
+        let sessionId = sessionIdStr.flatMap { UUID(uuidString: $0) }
+
+        if let checkInNum = checkInNum {
+            DispatchQueue.main.async {
+                self.pendingCheckInNumberToOpen = checkInNum
+                self.pendingCheckInIdToOpen = sessionId
+            }
+        }
         completionHandler([.banner, .sound, .badge])
     }
 

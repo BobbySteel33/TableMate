@@ -1,6 +1,7 @@
 import SwiftUI
 import SwiftData
 import Combine
+import UIKit
 
 public struct PendingHandMessage: Identifiable {
     public let id = UUID()
@@ -11,6 +12,7 @@ public struct PendingHandMessage: Identifiable {
 public struct LiveSessionView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.scenePhase) private var scenePhase
 
     @Bindable public var session: Session
 
@@ -25,6 +27,7 @@ public struct LiveSessionView: View {
     @State private var chatDraftText: String = ""
     @State private var pendingHandMessage: PendingHandMessage? = nil
     @State private var pendingIntervalCheckInNumber: Int? = nil
+    @State private var lastAutoPromptedInterval: Int = 0
     @State private var showingHandsDetailSheet: Bool = false
 
     @ObservedObject private var notificationManager = NotificationManager.shared
@@ -38,15 +41,54 @@ public struct LiveSessionView: View {
         self.session = session
     }
 
+    private var dueCheckInNumber: Int? {
+        guard session.status == .active, session.checkInIntervalMinutes > 0 else { return nil }
+        let intervalSeconds = TimeInterval(session.checkInIntervalMinutes * 60)
+        let elapsedIntervals = Int(session.elapsedSeconds / intervalSeconds)
+        guard elapsedIntervals > session.completedCheckInsCount else { return nil }
+        return session.completedCheckInsCount + 1
+    }
+
     private var nextCheckInRemainingFormatted: String {
+        _ = currentDate
         guard session.status == .active else {
             return "Paused"
         }
-        let intervalSeconds = TimeInterval(session.checkInIntervalMinutes * 60)
+        if dueCheckInNumber != nil {
+            return "Due now"
+        }
+        let intervalSeconds = TimeInterval(max(1, session.checkInIntervalMinutes) * 60)
         let elapsed = session.elapsedSeconds
         let remainder = intervalSeconds - elapsed.truncatingRemainder(dividingBy: intervalSeconds)
-        let mins = Int(remainder / 60)
+        let mins = Int(ceil(remainder / 60))
         return "in \(max(1, mins))m"
+    }
+
+    private func openMoodCheckIn(number: Int) {
+        self.activeCheckInNumber = number
+        if self.currentTheme == .iMessage {
+            self.pendingIntervalCheckInNumber = number
+        } else {
+            self.isCheckInSheetIntervalMode = true
+            self.showingCheckInSheet = true
+        }
+    }
+
+    private func checkForDueIntervalPrompt() {
+        guard session.status == .active, session.checkInIntervalMinutes > 0 else { return }
+        let intervalSeconds = TimeInterval(session.checkInIntervalMinutes * 60)
+        let elapsedIntervals = Int(session.elapsedSeconds / intervalSeconds)
+        guard elapsedIntervals > session.completedCheckInsCount else { return }
+        guard elapsedIntervals > lastAutoPromptedInterval else { return }
+        guard !showingCheckInSheet && !showingEndSessionSheet && !showingHandsDetailSheet else { return }
+
+        lastAutoPromptedInterval = elapsedIntervals
+        let targetNumber = session.completedCheckInsCount + 1
+
+        let generator = UINotificationFeedbackGenerator()
+        generator.notificationOccurred(.warning)
+
+        openMoodCheckIn(number: targetNumber)
     }
 
     public var body: some View {
@@ -80,23 +122,23 @@ public struct LiveSessionView: View {
                 SessionHandsDetailView(session: session)
             }
             .onAppear {
-                timerSubscription = Timer.publish(every: 10, on: .main, in: .common)
+                timerSubscription = Timer.publish(every: 5, on: .main, in: .common)
                     .autoconnect()
                     .sink { newDate in
                         self.currentDate = newDate
+                        self.checkForDueIntervalPrompt()
                     }
 
                 // If opened from notification tap, delay slightly to let view presentation finish
                 if let num = notificationManager.pendingCheckInNumberToOpen {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                        self.activeCheckInNumber = num
-                        if self.currentTheme == .iMessage {
-                            self.pendingIntervalCheckInNumber = num
-                        } else {
-                            self.isCheckInSheetIntervalMode = true
-                            self.showingCheckInSheet = true
-                        }
+                        self.lastAutoPromptedInterval = max(self.lastAutoPromptedInterval, num)
+                        self.openMoodCheckIn(number: num)
                         self.notificationManager.pendingCheckInNumberToOpen = nil
+                    }
+                } else {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                        self.checkForDueIntervalPrompt()
                     }
                 }
             }
@@ -104,16 +146,17 @@ public struct LiveSessionView: View {
                 timerSubscription?.cancel()
                 timerSubscription = nil
             }
+            .onChange(of: scenePhase) { _, newPhase in
+                if newPhase == .active {
+                    self.currentDate = Date()
+                    self.checkForDueIntervalPrompt()
+                }
+            }
             .onChange(of: notificationManager.pendingCheckInNumberToOpen) { _, newNum in
                 if let num = newNum {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                        self.activeCheckInNumber = num
-                        if self.currentTheme == .iMessage {
-                            self.pendingIntervalCheckInNumber = num
-                        } else {
-                            self.isCheckInSheetIntervalMode = true
-                            self.showingCheckInSheet = true
-                        }
+                        self.lastAutoPromptedInterval = max(self.lastAutoPromptedInterval, num)
+                        self.openMoodCheckIn(number: num)
                         self.notificationManager.pendingCheckInNumberToOpen = nil
                     }
                 }
@@ -131,6 +174,9 @@ public struct LiveSessionView: View {
                 VStack(spacing: 16) {
                     pokerHeaderBar
                     sessionHeaderCard
+                    if let dueNum = dueCheckInNumber {
+                        dueMoodCheckInCard(checkInNumber: dueNum)
+                    }
                     financialCard
                     performanceSection
                     handsLoggedSection
@@ -143,6 +189,89 @@ public struct LiveSessionView: View {
                 .padding(.bottom, 24)
             }
         }
+    }
+
+    private func dueMoodCheckInCard(checkInNumber: Int) -> some View {
+        let positiveStates = ["Feeling Good", "Focused / Sharp", "Patient / Calm"]
+        let alertStates = ["Bored / Restless", "Tilted / Frustrated", "Fatigued / Tired"]
+
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                HStack(spacing: 6) {
+                    Image(systemName: "bell.badge.fill")
+                        .foregroundColor(PokerTheme.winGold)
+                        .font(.system(size: 16, weight: .bold))
+                    Text("CHECK-IN #\(checkInNumber) DUE")
+                        .font(.system(size: 12, weight: .black))
+                        .foregroundColor(PokerTheme.winGold)
+                }
+
+                Spacer()
+
+                Button(action: {
+                    openMoodCheckIn(number: checkInNumber)
+                }) {
+                    Text("Full Check-in")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(.black)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(PokerTheme.winGold)
+                        .cornerRadius(8)
+                }
+            }
+
+            Text("How are you feeling right now? Tap your current mood:")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(PokerTheme.textPrimary)
+
+            VStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    ForEach(positiveStates, id: \.self) { state in
+                        Button(action: {
+                            recordIntervalCheckIn(number: checkInNumber, mentalState: state)
+                        }) {
+                            Text(state)
+                                .font(.system(size: 11, weight: .bold))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                                .foregroundColor(.black)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 10)
+                                .padding(.horizontal, 6)
+                                .background(PokerTheme.primaryGreen)
+                                .cornerRadius(10)
+                        }
+                    }
+                }
+
+                HStack(spacing: 8) {
+                    ForEach(alertStates, id: \.self) { state in
+                        Button(action: {
+                            recordIntervalCheckIn(number: checkInNumber, mentalState: state)
+                        }) {
+                            Text(state)
+                                .font(.system(size: 11, weight: .bold))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                                .foregroundColor(.white)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 10)
+                                .padding(.horizontal, 6)
+                                .background(PokerTheme.lossRed.opacity(0.85))
+                                .cornerRadius(10)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(14)
+        .background(PokerTheme.winGold.opacity(0.10))
+        .cornerRadius(16)
+        .overlay(
+            RoundedRectangle(cornerRadius: 16)
+                .stroke(PokerTheme.winGold.opacity(0.5), lineWidth: 1.5)
+        )
     }
 
     private var pokerHeaderBar: some View {
@@ -281,6 +410,14 @@ public struct LiveSessionView: View {
                                 )
                             }
 
+                            // Previously answered mood check-ins
+                            ForEach(session.checkIns.filter { $0.answeredAt != nil }.sorted(by: { ($0.answeredAt ?? $0.scheduledAt) < ($1.answeredAt ?? $1.scheduledAt) })) { ci in
+                                iMessageIncomingBubble(
+                                    text: "✅ Check-in #\(ci.number) Mood: \(ci.mentalState ?? "Recorded")",
+                                    timestamp: formatTime(ci.answeredAt ?? ci.scheduledAt)
+                                )
+                            }
+
                             // Active pending hand conversation in progress
                             if let pending = pendingHandMessage {
                                 iMessageOutgoingBubble(text: pending.tag, timestamp: "Just now")
@@ -323,6 +460,13 @@ public struct LiveSessionView: View {
                     .onChange(of: pendingHandMessage?.tag) { _, _ in
                         withAnimation {
                             proxy.scrollTo("pending_bot_bubble", anchor: .bottom)
+                        }
+                    }
+                    .onChange(of: pendingIntervalCheckInNumber) { _, newNum in
+                        if newNum != nil {
+                            withAnimation {
+                                proxy.scrollTo("pending_checkin_bubble", anchor: .bottom)
+                            }
                         }
                     }
                 }
@@ -576,6 +720,10 @@ public struct LiveSessionView: View {
         session.checkIns.append(checkIn)
         try? modelContext.save()
         self.pendingIntervalCheckInNumber = nil
+        self.lastAutoPromptedInterval = max(self.lastAutoPromptedInterval, number)
+        Task {
+            await SupabaseSyncManager.shared.syncSession(session)
+        }
     }
 
     // Authentic iMessage text field without floating preset buttons
@@ -761,9 +909,21 @@ public struct LiveSessionView: View {
 
     private var appleNotesBottomBar: some View {
         HStack {
-            Text("\(session.handsCount) Notes • Next in \(nextCheckInRemainingFormatted)")
-                .font(.system(size: 12))
-                .foregroundColor(Color(white: 0.5))
+            Button(action: {
+                openMoodCheckIn(number: dueCheckInNumber ?? (session.completedCheckInsCount + 1))
+            }) {
+                HStack(spacing: 4) {
+                    if dueCheckInNumber != nil {
+                        Image(systemName: "bell.badge.fill")
+                            .font(.system(size: 12))
+                            .foregroundColor(PokerTheme.notesYellow)
+                    }
+                    Text("\(session.handsCount) Notes • Check-in \(nextCheckInRemainingFormatted)")
+                        .font(.system(size: 12, weight: dueCheckInNumber != nil ? .bold : .regular))
+                        .foregroundColor(dueCheckInNumber != nil ? PokerTheme.notesYellow : Color(white: 0.5))
+                }
+            }
+            .buttonStyle(.plain)
 
             Spacer()
 
@@ -899,19 +1059,24 @@ public struct LiveSessionView: View {
                     }
                 }
 
-                HStack(spacing: 8) {
-                    Image(systemName: "stopwatch")
-                        .font(.system(size: 18))
-                        .foregroundColor(PokerTheme.primaryGreen)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("Next check-in")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundColor(PokerTheme.textMuted)
-                        Text(nextCheckInRemainingFormatted)
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundColor(session.status == .active ? PokerTheme.primaryGreen : PokerTheme.winGold)
+                Button(action: {
+                    openMoodCheckIn(number: dueCheckInNumber ?? (session.completedCheckInsCount + 1))
+                }) {
+                    HStack(spacing: 8) {
+                        Image(systemName: dueCheckInNumber != nil ? "bell.badge.fill" : "stopwatch")
+                            .font(.system(size: 18))
+                            .foregroundColor(dueCheckInNumber != nil ? PokerTheme.winGold : PokerTheme.primaryGreen)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Next check-in")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundColor(PokerTheme.textMuted)
+                            Text(nextCheckInRemainingFormatted)
+                                .font(.system(size: 16, weight: .bold))
+                                .foregroundColor(dueCheckInNumber != nil ? PokerTheme.winGold : (session.status == .active ? PokerTheme.primaryGreen : PokerTheme.winGold))
+                        }
                     }
                 }
+                .buttonStyle(.plain)
 
                 Spacer()
 
