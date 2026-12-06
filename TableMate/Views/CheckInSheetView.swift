@@ -535,6 +535,12 @@ public struct CheckInSheetView: View {
     private func saveCheckIn() {
         let trimmed = handTag.trimmingCharacters(in: .whitespaces)
         let typedNoHands = PokerSpeechParser.isNoHandsResponse(trimmed)
+        let parsedTag = trimmed.isEmpty ? nil : PokerSpeechParser.parseRawTranscript(trimmed)
+        let detectedPos = trimmed.isEmpty ? nil : PokerSpeechParser.extractHeroPosition(from: trimmed)
+        let detectedCardsStr = trimmed.isEmpty ? "" : PokerSpeechParser.extractPokerCards(from: trimmed)
+        let detectedCards: String? = detectedCardsStr.isEmpty ? nil : detectedCardsStr
+        let resolvedPfr = pfr || (parsedTag?.pfr ?? false) || selectedOutcome == .wonPreflop
+        let resolvedVpip = resolvedPfr ? true : vpip
 
         if !isIntervalCheckIn {
             // If player typed "0", "none", "nothing", etc., treat as 0 hands played without creating a hand
@@ -547,11 +553,13 @@ public struct CheckInSheetView: View {
             let hand = Hand(
                 sessionId: session.id,
                 tag: isSplitPot ? "Split pot — \(finalTag)" : finalTag,
-                vpip: vpip,
-                pfr: pfr,
+                vpip: resolvedVpip,
+                pfr: resolvedPfr,
                 outcome: isSplitPot ? nil : selectedOutcome,
                 isSplit: isSplitPot,
-                createdAt: Date()
+                createdAt: Date(),
+                heroPosition: detectedPos,
+                heroCards: detectedCards
             )
             hand.session = session
             modelContext.insert(hand)
@@ -586,11 +594,13 @@ public struct CheckInSheetView: View {
                 sessionId: session.id,
                 checkInId: checkIn.id,
                 tag: isSplitPot ? "Split pot — \(finalTag)" : finalTag,
-                vpip: vpip,
-                pfr: pfr,
+                vpip: resolvedVpip,
+                pfr: resolvedPfr,
                 outcome: isSplitPot ? nil : selectedOutcome,
                 isSplit: isSplitPot,
-                createdAt: Date()
+                createdAt: Date(),
+                heroPosition: detectedPos,
+                heroCards: detectedCards
             )
             hand.session = session
             hand.checkIn = checkIn

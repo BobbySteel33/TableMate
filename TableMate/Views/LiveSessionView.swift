@@ -413,7 +413,7 @@ public struct LiveSessionView: View {
                                     timestamp: formatTime(hand.createdAt)
                                 )
                                 iMessageIncomingBubble(
-                                    text: "Outcome: \(hand.outcome?.title ?? (hand.isSplit ? "Split pot" : "Recorded")) \(hand.pfr ? "(PFR)" : "")",
+                                    text: "Outcome: \(hand.outcome?.title ?? (hand.isSplit ? "Split pot" : "Recorded")) \(hand.effectivePfr ? "(PFR)" : "")",
                                     timestamp: formatTime(hand.createdAt)
                                 )
                             }
@@ -653,13 +653,21 @@ public struct LiveSessionView: View {
     private func finalizeConversationalHand(outcome: HandOutcome) {
         guard let pending = pendingHandMessage else { return }
 
+        let parsed = PokerSpeechParser.parseRawTranscript(pending.tag)
+        let extractedPos = PokerSpeechParser.extractHeroPosition(from: pending.tag)
+        let extractedCards = PokerSpeechParser.extractPokerCards(from: pending.tag)
+        let finalPfr = parsed.pfr || outcome == .wonPreflop
+        let finalVpip = finalPfr ? true : parsed.vpip
+
         let hand = Hand(
             sessionId: session.id,
             tag: pending.tag,
-            vpip: true,
-            pfr: outcome == .wonPreflop,
+            vpip: finalVpip,
+            pfr: finalPfr,
             outcome: outcome,
-            createdAt: Date()
+            createdAt: Date(),
+            heroPosition: extractedPos,
+            heroCards: extractedCards.isEmpty ? nil : extractedCards
         )
         hand.session = session
         modelContext.insert(hand)
@@ -667,6 +675,9 @@ public struct LiveSessionView: View {
         try? modelContext.save()
 
         self.pendingHandMessage = nil
+        Task {
+            await SupabaseSyncManager.shared.syncSession(session)
+        }
     }
 
     // Interval Check-in Bubble (Mental state question at the scheduled interval)

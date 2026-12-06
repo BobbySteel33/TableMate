@@ -120,16 +120,20 @@ public final class Hand {
     // MARK: - Preflop & Stats Inferred Helpers (Self-healing)
 
     public var effectivePfr: Bool {
+        let checkText = "\(tag) \(headline ?? "") \(preflopAction ?? "")"
+        if PokerSpeechParser.isNoHandsResponse(checkText) {
+            return false
+        }
         if pfr { return true }
-        let checkText = "\(tag) \(headline ?? "") \(preflopAction ?? "")".lowercased()
+        let lower = checkText.lowercased()
         let pfrKeywords = [
             "open", "opens", "opened", "opening", "iso", "isolated", "isolates", "isolation",
-            "raise", "raises", "raised", "raising", "3-bet", "3bet", "3 bet", "3!", "three-bet",
-            "4-bet", "4bet", "4 bet", "4!", "four-bet", "squeeze", "squeezed", "shove pre", "jammed pre", "pfr",
+            "raise", "raises", "raised", "raising", "3-bet", "3bet", "3 bet", "3!", "3 !", "three-bet", "three bet",
+            "4-bet", "4bet", "4 bet", "4!", "4 !", "four-bet", "squeeze", "squeezed", "shove pre", "jammed pre", "pfr",
             "hero bet", "hero bets", "bets pre", "bet pre", "preflop bet"
         ]
         for kw in pfrKeywords {
-            if checkText.contains(kw) {
+            if lower.contains(kw) {
                 return true
             }
         }
@@ -137,12 +141,35 @@ public final class Hand {
     }
 
     public var effectiveVpip: Bool {
-        if vpip || effectivePfr { return true }
-        let checkText = "\(tag) \(headline ?? "") \(preflopAction ?? "")".lowercased()
-        if checkText.contains("check my option") || checkText.contains("checked option") || checkText.contains("free flop") || checkText.contains("walk") || checkText.contains("folded pre") || checkText.contains("fold preflop") {
+        let checkText = "\(tag) \(headline ?? "") \(preflopAction ?? "")"
+        if PokerSpeechParser.isNoHandsResponse(checkText) {
             return false
         }
-        return true
+        if effectivePfr { return true }
+        let lower = checkText.lowercased()
+        if lower.contains("check my option") || lower.contains("checked option") || lower.contains("free flop") || lower.contains("walk") || lower.contains("folded pre") || lower.contains("fold preflop") {
+            return false
+        }
+        return vpip
+    }
+
+    public var effectiveHeroPosition: String? {
+        if let pos = heroPosition, !pos.trimmingCharacters(in: .whitespaces).isEmpty {
+            return pos
+        }
+        let checkText = "\(tag) \(headline ?? "") \(preflopAction ?? "")"
+        if PokerSpeechParser.isNoHandsResponse(checkText) { return nil }
+        return PokerSpeechParser.extractHeroPosition(from: checkText)
+    }
+
+    public var effectiveHeroCards: String? {
+        if let cards = heroCards, !cards.trimmingCharacters(in: .whitespaces).isEmpty {
+            return cards
+        }
+        let checkText = "\(tag) \(headline ?? "")"
+        if PokerSpeechParser.isNoHandsResponse(checkText) { return nil }
+        let extracted = PokerSpeechParser.extractPokerCards(from: checkText)
+        return extracted.isEmpty ? nil : extracted
     }
 
     // MARK: - Display Helpers

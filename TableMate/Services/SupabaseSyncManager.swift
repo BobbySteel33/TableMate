@@ -95,9 +95,9 @@ public final class SupabaseSyncManager: ObservableObject {
                         "session_id": session.id.uuidString,
                         "check_in_id": h.checkInId?.uuidString as Any,
                         "tag": h.tag,
-                        "hero_position": h.heroPosition as Any,
+                        "hero_position": h.effectiveHeroPosition as Any,
                         "villain_position": h.villainPosition as Any,
-                        "hero_cards": h.heroCards as Any,
+                        "hero_cards": h.effectiveHeroCards as Any,
                         "headline": h.headline as Any,
                         "pot_size": h.potSize as Any,
                         "profit_loss": h.profitLoss as Any,
@@ -110,8 +110,8 @@ public final class SupabaseSyncManager: ObservableObject {
                         "hand_result": h.handResult as Any,
                         "hand_notes": h.handNotes as Any,
                         "outcome": h.outcomeRaw as Any,
-                        "vpip": h.vpip,
-                        "pfr": h.pfr,
+                        "vpip": h.effectiveVpip,
+                        "pfr": h.effectivePfr,
                         "created_at": dateFormatter.string(from: h.createdAt)
                     ]
                 }
@@ -240,9 +240,9 @@ public final class SupabaseSyncManager: ObservableObject {
                     csvEscape(s.game),
                     csvEscape(h.createdAt.formatted(date: .omitted, time: .shortened)),
                     csvEscape(h.headline ?? h.tag),
-                    csvEscape(h.heroPosition ?? ""),
+                    csvEscape(h.effectiveHeroPosition ?? ""),
                     csvEscape(h.villainPosition ?? ""),
-                    csvEscape(h.heroCards ?? ""),
+                    csvEscape(h.effectiveHeroCards ?? ""),
                     h.effectiveVpip ? "TRUE" : "FALSE",
                     h.effectivePfr ? "TRUE" : "FALSE",
                     csvEscape(h.outcome?.title ?? ""),
@@ -301,6 +301,43 @@ public final class SupabaseSyncManager: ObservableObject {
             .addToUi();
         }
 
+        function resolveHandMeta(h) {
+          const text = ((h.headline || "") + " " + (h.tag || "") + " " + (h.preflop_action || "")).trim();
+          const lower = text.toLowerCase();
+          const noVpip = /(did not vpip|didn't vpip|didnt vpip|no vpip|0 vpip|not vpip|no hands played|0 hands|folded all)/i.test(lower);
+          if (noVpip) {
+            return { vpip: false, pfr: false, pos: "", cards: "" };
+          }
+          const isPfr = !!h.pfr || /\\b(open|opens|opened|iso|isolated|raise|raises|raised|3-bet|3bet|3 bet|4-bet|4bet|squeeze|shove pre|jammed pre)\\b|3\\s*!|4\\s*!/i.test(lower);
+          const isVpip = isPfr || !!h.vpip;
+
+          let pos = h.hero_position || "";
+          if (!pos) {
+            const posChecks = [
+              [/\\butg\\+1\\b/i, "UTG+1"], [/\\butg\\b|under the gun/i, "UTG"],
+              [/\\bmp\\b/i, "MP"], [/\\blj\\b|lojack/i, "LJ"], [/\\bhj\\b|hijack/i, "HJ"],
+              [/\\bco\\b|cutoff/i, "CO"], [/\\bbtn\\b|\\bbutton\\b/i, "BTN"],
+              [/\\bsb\\b|small blind/i, "SB"], [/\\bbb\\b|big blind/i, "BB"]
+            ];
+            for (const [re, label] of posChecks) {
+              if (re.test(text)) { pos = label; break; }
+            }
+          }
+
+          let cards = h.hero_cards || "";
+          if (!cards) {
+            const re = /\\b([AKQJT2-9akqjt])([AKQJT2-9akqjt])([soSO]?)\\b/g;
+            let m;
+            while ((m = re.exec(text)) !== null) {
+              if (m[0] === "at" || m[0] === "as" || m[0] === "to") continue;
+              const r1 = m[1].toUpperCase(), r2 = m[2].toUpperCase(), s = (m[3] || "").toLowerCase();
+              cards = (r1 === r2) ? (r1 + "♠ " + r2 + "♦") : (s === "s" ? (r1 + "♠ " + r2 + "♠") : (r1 + "♠ " + r2 + "♦"));
+              break;
+            }
+          }
+          return { vpip: isVpip, pfr: isPfr, pos, cards };
+        }
+
         function syncTableMate() {
           const url = SUPABASE_URL + "/rest/v1/sessions?select=*,hands(*)&order=created_at.desc";
           const res = UrlFetchApp.fetch(url, {
@@ -309,7 +346,6 @@ public final class SupabaseSyncManager: ObservableObject {
           const sessions = JSON.parse(res.getContentText());
           const ss = SpreadsheetApp.getActiveSpreadsheet();
 
-          // 1. Sessions Tab
           let sSheet = ss.getSheetByName("Sessions") || ss.insertSheet("Sessions");
           sSheet.clear();
           const sRows = [["Date","Start Time","End Time","Duration (min)","Venue","Game","Status","Buy-In","Cash-Out","Net Profit","Hourly Rate","Hands","VPIP %","PFR %"]];
@@ -318,34 +354,36 @@ public final class SupabaseSyncManager: ObservableObject {
           sessions.forEach(s => {
             const start = new Date(s.created_at);
             const end = s.ended_at ? new Date(s.ended_at) : null;
-            const mins = end ? Math.max(1, Math.round((end - start) / 60000)) : (s.planned_length_minutes || 240);
+            const mins = (end && end > start) ? Math.max(1, Math.round((end - start) / 60000)) : (s.planned_length_minutes || 240);
             const bi = Number(s.buy_in || 0);
             const co = s.cash_out != null ? Number(s.cash_out) : bi;
             const net = co - bi;
             const hourly = net / Math.max(mins / 60, 0.25);
             const hands = s.hands || [];
-            const dealt = Math.max(hands.length, Math.round((mins / 60) * (s.hands_per_hour || 30)));
-            const vpipCount = hands.filter(h => h.vpip).length;
-            const pfrCount = hands.filter(h => h.pfr).length;
+            const resolved = hands.map(h => ({ h, meta: resolveHandMeta(h) }));
+            const playedHands = resolved.filter(x => x.meta.vpip);
+            const dealt = Math.max(playedHands.length, Math.round((mins / 60) * (s.hands_per_hour || 30)));
+            const vpipCount = playedHands.length;
+            const pfrCount = resolved.filter(x => x.meta.pfr).length;
 
             sRows.push([
               Utilities.formatDate(start, Session.getScriptTimeZone(), "yyyy-MM-dd"),
               Utilities.formatDate(start, Session.getScriptTimeZone(), "h:mm a"),
               end ? Utilities.formatDate(end, Session.getScriptTimeZone(), "h:mm a") : (s.status || "Live"),
               mins, s.venue || "", s.game || "", s.status || "",
-              bi, co, net, Number(hourly.toFixed(2)), hands.length,
+              bi, co, net, Number(hourly.toFixed(2)), playedHands.length,
               dealt > 0 ? Number(((vpipCount / dealt) * 100).toFixed(1)) : 0,
               dealt > 0 ? Number(((pfrCount / dealt) * 100).toFixed(1)) : 0
             ]);
 
-            hands.forEach(h => {
+            resolved.forEach(({ h, meta }) => {
               const hDate = h.created_at ? new Date(h.created_at) : start;
               hRows.push([
                 Utilities.formatDate(start, Session.getScriptTimeZone(), "yyyy-MM-dd"),
                 s.venue || "", s.game || "",
                 Utilities.formatDate(hDate, Session.getScriptTimeZone(), "h:mm a"),
-                h.headline || h.tag || "", h.hero_position || "", h.hero_cards || "",
-                !!h.vpip, !!h.pfr, h.outcome || "", h.pot_size || "", h.profit_loss || "",
+                h.headline || h.tag || "", meta.pos, meta.cards,
+                meta.vpip, meta.pfr, h.outcome || "", h.pot_size || "", h.profit_loss || "",
                 h.preflop_action || "", h.flop_action || "", h.turn_action || "", h.river_action || "", h.hand_notes || ""
               ]);
             });
@@ -354,7 +392,6 @@ public final class SupabaseSyncManager: ObservableObject {
           sSheet.getRange(1, 1, sRows.length, sRows[0].length).setValues(sRows);
           sSheet.getRange(1, 1, 1, sRows[0].length).setFontWeight("bold");
 
-          // 2. Hands Tab
           let hSheet = ss.getSheetByName("Hands") || ss.insertSheet("Hands");
           hSheet.clear();
           hSheet.getRange(1, 1, hRows.length, hRows[0].length).setValues(hRows);

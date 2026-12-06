@@ -130,9 +130,41 @@ public final class PokerSpeechParser: ObservableObject {
             "folded all hands", "folded every hand", "card dead", "nothing played",
             "didn't play", "didnt play", "did not play", "didn't play any", "didnt play any",
             "did not play any", "didn't play a hand", "didnt play a hand",
-            "didn't vpip", "didnt vpip", "no action"
+            "didn't vpip", "didnt vpip", "did not vpip", "no action"
         ]
-        return exactMatches.contains(cleaned)
+        if exactMatches.contains(cleaned) { return true }
+
+        // Also catch full sentences like "Did not VPIP any hands last block"
+        let negativeSubstrings = [
+            "did not vpip", "didn't vpip", "didnt vpip", "no vpip", "0 vpip", "zero vpip",
+            "not vpip", "no hands played", "0 hands played", "zero hands played",
+            "did not play any", "didn't play any", "didnt play any", "folded all hands", "folded every hand"
+        ]
+        for sub in negativeSubstrings {
+            if cleaned.contains(sub) { return true }
+        }
+        return false
+    }
+
+    nonisolated public static func extractHeroPosition(from rawText: String) -> String? {
+        let lower = rawText.lowercased()
+        let checks: [(pattern: String, pos: String)] = [
+            (#"\butg\+1\b|under the gun plus 1|utg plus one"#, "UTG+1"),
+            (#"\butg\b|under the gun"#, "UTG"),
+            (#"\bmp\b|middle position"#, "MP"),
+            (#"\blj\b|lojack"#, "LJ"),
+            (#"\bhj\b|hijack"#, "HJ"),
+            (#"\bco\b|cutoff"#, "CO"),
+            (#"\bbtn\b|\bbutton\b|\bdealer\b"#, "BTN"),
+            (#"\bsb\b|small blind"#, "SB"),
+            (#"\bbb\b|big blind"#, "BB")
+        ]
+        for (pattern, pos) in checks {
+            if lower.range(of: pattern, options: .regularExpression) != nil {
+                return pos
+            }
+        }
+        return nil
     }
 
     // MARK: - GEMINI AI API INTEGRATION
@@ -409,38 +441,8 @@ public final class PokerSpeechParser: ObservableObject {
 
         // 1. Identify Hero Position (User / Self)
         let positions = ["utg+1", "utg", "mp", "lj", "hj", "co", "btn", "sb", "bb"]
-        var detectedHeroPos = "CO"
-        var detectedVillainPos = "BB"
-
-        // Hero position detection with "hero", "myself", "i", or direct positions
-        if text.contains("cutoff") || text.contains(" co ") || text.hasSuffix(" co") || text.contains("from co") || text.contains("hero co") || text.contains("hero cutoff") || text.contains("hero in co") || text.contains("hero in cutoff") {
-            detectedHeroPos = "CO"
-            detectedVillainPos = "BB"
-        } else if text.contains("button") || text.contains(" btn ") || text.hasSuffix(" btn") || text.contains("from btn") || text.contains("dealer") || text.contains("hero btn") || text.contains("hero button") || text.contains("hero on button") {
-            detectedHeroPos = "BTN"
-            detectedVillainPos = "BB"
-        } else if text.contains("hijack") || text.contains(" hj ") || text.hasSuffix(" hj") || text.contains("hero hj") || text.contains("hero hijack") {
-            detectedHeroPos = "HJ"
-            detectedVillainPos = "BTN"
-        } else if text.contains("lojack") || text.contains(" lj ") || text.hasSuffix(" lj") || text.contains("hero lj") || text.contains("hero lojack") {
-            detectedHeroPos = "LJ"
-            detectedVillainPos = "CO"
-        } else if text.contains("middle position") || text.contains(" mp ") || text.hasSuffix(" mp") || text.contains("hero mp") {
-            detectedHeroPos = "MP"
-            detectedVillainPos = "BTN"
-        } else if text.contains("under the gun plus 1") || text.contains("utg+1") || text.contains("utg plus one") || text.contains("hero utg+1") {
-            detectedHeroPos = "UTG+1"
-            detectedVillainPos = "BB"
-        } else if text.contains("under the gun") || text.contains(" utg ") || text.hasPrefix("utg ") || text.hasSuffix(" utg") || text.contains("hero utg") {
-            detectedHeroPos = "UTG"
-            detectedVillainPos = "BB"
-        } else if text.contains("small blind") || text.contains(" sb ") || text.hasPrefix("sb ") || text.contains("hero sb") {
-            detectedHeroPos = "SB"
-            detectedVillainPos = "BB"
-        } else if text.contains("big blind") || text.contains(" bb ") || text.hasPrefix("bb ") || text.contains("hero bb") {
-            detectedHeroPos = "BB"
-            detectedVillainPos = "BTN"
-        }
+        let detectedHeroPos = extractHeroPosition(from: rawText) ?? "CO"
+        var detectedVillainPos = detectedHeroPos == "BB" ? "BTN" : "BB"
 
         // Identify villain position if explicitly stated
         for p in positions.reversed() {
@@ -621,7 +623,7 @@ public final class PokerSpeechParser: ObservableObject {
         return cleaned.isEmpty ? defaultText : cleaned.capitalized
     }
 
-    private static func extractBoardCards(from text: String) -> String {
+    nonisolated private static func extractBoardCards(from text: String) -> String {
         var cards: [String] = []
         let ranks = ["ace": "A", "king": "K", "queen": "Q", "jack": "J", "ten": "T", "nine": "9", "eight": "8", "seven": "7", "six": "6", "five": "5", "four": "4", "three": "3", "two": "2", "deuce": "2"]
         let suits = ["spade": "♠", "heart": "♥", "diamond": "♦", "club": "♣"]
@@ -643,17 +645,22 @@ public final class PokerSpeechParser: ObservableObject {
         return cards.joined(separator: " ")
     }
 
-    private static func extractPokerCards(from text: String) -> String {
+    nonisolated public static func extractPokerCards(from text: String) -> String {
         let lower = text.lowercased()
 
-        // 1. Check for standard poker notation shorthand (e.g. "KJs", "KK", "AKo", "T9s", "76s", "54s")
+        // 1. Check for standard poker notation shorthand (e.g. "KJs", "KK", "AKo", "ATs", "89o", "77", "67s")
         if let regex = try? NSRegularExpression(pattern: #"\b([akqjt2-9])([akqjt2-9])([so]?)\b"#, options: .caseInsensitive) {
-            let nsString = lower as NSString
-            let matches = regex.matches(in: lower, options: [], range: NSRange(location: 0, length: nsString.length))
-            if let first = matches.first {
-                let r1 = nsString.substring(with: first.range(at: 1)).uppercased()
-                let r2 = nsString.substring(with: first.range(at: 2)).uppercased()
-                let suitType = first.range(at: 3).length > 0 ? nsString.substring(with: first.range(at: 3)).lowercased() : ""
+            let originalNS = text as NSString
+            let matches = regex.matches(in: text, options: [], range: NSRange(location: 0, length: originalNS.length))
+            for match in matches {
+                let rawWord = originalNS.substring(with: match.range)
+                // Avoid matching English preposition "at" unless capitalized ("AT") or suited/offsuit ("ATs"/"ATo")
+                if rawWord == "at" || rawWord == "as" || rawWord == "to" {
+                    continue
+                }
+                let r1 = originalNS.substring(with: match.range(at: 1)).uppercased()
+                let r2 = originalNS.substring(with: match.range(at: 2)).uppercased()
+                let suitType = match.range(at: 3).length > 0 ? originalNS.substring(with: match.range(at: 3)).lowercased() : ""
 
                 if r1 == r2 {
                     return "\(r1)♠ \(r2)♦"
