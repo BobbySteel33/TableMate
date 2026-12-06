@@ -20,7 +20,7 @@ public struct AppSettingsSheetView: View {
 
     // Gemini AI settings
     @State private var geminiApiKeyInput: String = ""
-    @State private var geminiModelSelection: String = "gemini-2.5-flash"
+    @State private var geminiModelSelection: String = "gemini-3.5-flash-lite"
     @State private var geminiCustomPromptInput: String = ""
     @State private var geminiStatusMessage: String? = nil
     @State private var geminiStatusIsSuccess: Bool = false
@@ -32,9 +32,10 @@ public struct AppSettingsSheetView: View {
     @State private var copiedSheetsScript: Bool = false
 
     private let geminiModels = [
-        ("gemini-2.5-flash", "Gemini 2.5 Flash (Fast & Recommended)"),
-        ("gemini-2.5-pro", "Gemini 2.5 Pro (Deepest Analysis)"),
-        ("gemini-2.0-flash", "Gemini 2.0 Flash")
+        ("gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite (Fast & Recommended)"),
+        ("gemini-3.8-flash", "Gemini 3.8 Flash (Most Intelligent Flash)"),
+        ("gemini-3.6-flash", "Gemini 3.6 Flash (Balanced)"),
+        ("gemini-4-hydrogen", "Gemini 4 Hydrogen (Frontier Reasoning)")
     ]
 
     private let presets: [(rate: Double, label: String, desc: String)] = [

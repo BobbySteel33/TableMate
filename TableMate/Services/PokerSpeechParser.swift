@@ -145,7 +145,11 @@ public final class PokerSpeechParser: ObservableObject {
     public static var geminiModel: String {
         get {
             let saved = UserDefaults.standard.string(forKey: "gemini_model") ?? ""
-            return saved.isEmpty ? "gemini-2.5-flash" : saved
+            let deprecated: Set<String> = ["", "gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash", "gemini-3.5-flash"]
+            if deprecated.contains(saved) {
+                return "gemini-3.5-flash-lite"
+            }
+            return saved
         }
         set { UserDefaults.standard.set(newValue, forKey: "gemini_model") }
     }
