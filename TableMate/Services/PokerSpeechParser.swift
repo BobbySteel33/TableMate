@@ -110,6 +110,262 @@ public final class PokerSpeechParser: ObservableObject {
         }
     }
 
+    // MARK: - NO-HANDS / ZERO VPIP RECOGNITION
+
+    nonisolated public static func isNoHandsResponse(_ text: String) -> Bool {
+        let cleaned = text
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+            .trimmingCharacters(in: CharacterSet(charactersIn: ".,!?;:-"))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        guard !cleaned.isEmpty else { return false }
+
+        let exactMatches: Set<String> = [
+            "0", "zero", "none", "nothing", "nada", "nope", "no", "nil", "zip", "zilch",
+            "n/a", "na", "pass", "skip", "skipped", "blank", "empty",
+            "0 hands", "zero hands", "no hands", "no hand", "no vpip", "0 vpip", "zero vpip",
+            "no hands played", "0 hands played", "zero hands played",
+            "folded", "folded all", "fold all", "folded everything", "all folds", "folded out",
+            "folded all hands", "folded every hand", "card dead", "nothing played",
+            "didn't play", "didnt play", "did not play", "didn't play any", "didnt play any",
+            "did not play any", "didn't play a hand", "didnt play a hand",
+            "didn't vpip", "didnt vpip", "no action"
+        ]
+        return exactMatches.contains(cleaned)
+    }
+
+    // MARK: - GEMINI AI API INTEGRATION
+
+    public static var geminiApiKey: String {
+        get { UserDefaults.standard.string(forKey: "gemini_api_key") ?? "" }
+        set { UserDefaults.standard.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: "gemini_api_key") }
+    }
+
+    public static var geminiModel: String {
+        get {
+            let saved = UserDefaults.standard.string(forKey: "gemini_model") ?? ""
+            return saved.isEmpty ? "gemini-2.5-flash" : saved
+        }
+        set { UserDefaults.standard.set(newValue, forKey: "gemini_model") }
+    }
+
+    public static var geminiCustomPrompt: String {
+        get { UserDefaults.standard.string(forKey: "gemini_custom_prompt") ?? "" }
+        set { UserDefaults.standard.set(newValue, forKey: "gemini_custom_prompt") }
+    }
+
+    public static var isGeminiConfigured: Bool {
+        !geminiApiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private struct GeminiHandJSON: Decodable {
+        let headline: String?
+        let heroPosition: String?
+        let villainPosition: String?
+        let heroCards: String?
+        let outcome: String?
+        let potSize: Double?
+        let profitLoss: Double?
+        let effectiveStacks: String?
+        let villainsDetail: String?
+        let preflopAction: String?
+        let flopAction: String?
+        let turnAction: String?
+        let riverAction: String?
+        let handResult: String?
+        let handNotes: String?
+        let vpip: Bool?
+        let pfr: Bool?
+    }
+
+    public static func testGeminiConnection() async -> (success: Bool, message: String) {
+        let apiKey = geminiApiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !apiKey.isEmpty else {
+            return (false, "Enter your Gemini API key first.")
+        }
+        let model = geminiModel
+        guard let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(model):generateContent?key=\(apiKey)") else {
+            return (false, "Invalid Gemini endpoint URL.")
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.timeoutInterval = 15
+
+        let body: [String: Any] = [
+            "contents": [
+                ["parts": [["text": "Reply with OK"]]]
+            ],
+            "generationConfig": [
+                "maxOutputTokens": 10
+            ]
+        ]
+
+        do {
+            request.httpBody = try JSONSerialization.data(withJSONObject: body)
+            let (data, response) = try await URLSession.shared.data(for: request)
+            if let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) {
+                return (true, "Connected to \(model)!")
+            } else {
+                let errText = String(data: data, encoding: .utf8) ?? "Unknown error"
+                if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let err = json["error"] as? [String: Any],
+                   let msg = err["message"] as? String {
+                    return (false, msg)
+                }
+                return (false, "HTTP error: \(errText.prefix(120))")
+            }
+        } catch {
+            return (false, error.localizedDescription)
+        }
+    }
+
+    public static func parseWithGemini(
+        _ rawText: String,
+        gameContext: String = "$1/$2 NLH",
+        venueContext: String = "Live Cash"
+    ) async -> (hand: ParsedPokerHand, usedGemini: Bool, errorMessage: String?) {
+        let fallback = parseRawTranscript(rawText)
+        let apiKey = geminiApiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !apiKey.isEmpty else {
+            return (fallback, false, nil)
+        }
+
+        let model = geminiModel
+        guard let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(model):generateContent?key=\(apiKey)") else {
+            return (fallback, false, "Invalid Gemini URL")
+        }
+
+        let customInstructions = geminiCustomPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        let extraRules = customInstructions.isEmpty ? "" : "\n\nUSER CUSTOM FORMATTING & POKER STYLE PREFERENCES:\n\(customInstructions)\n"
+
+        let prompt = """
+        You are an expert live No-Limit Hold'em poker hand history parser for the iOS app "Table Mate".
+        Convert the player's raw voice dictation or shorthand note into a clean, accurate, structured JSON poker hand history.
+
+        SESSION CONTEXT:
+        - Game: \(gameContext)
+        - Venue: \(venueContext)
+
+        RULES:
+        1. "Hero" always means the user/player dictating the hand.
+        2. Use standard poker suit Unicode glyphs (♠, ♥, ♦, ♣) for heroCards and board cards (e.g. "K♠ J♠", "K♠ K♦", "A♥ 8♥").
+           - If the user says shorthand like "KJs", use matching suits like "K♠ J♠". If "KK" or "AKo", use offsuit glyphs like "K♠ K♦".
+        3. Positions must be one of: "UTG", "UTG+1", "MP", "LJ", "HJ", "CO", "BTN", "SB", "BB".
+        4. VPIP & PFR rules (CRITICAL):
+           - Set "pfr": true and "vpip": true if Hero voluntarily raises/bets preflop (open, opens, ISO, isolated, raise, 3-bet, 3!, 3 bet, 4-bet, 4!, squeeze, shove/jam preflop, hero bets preflop).
+           - Set "vpip": true and "pfr": false if Hero calls, flats, limps, or defends preflop without raising.
+           - Set "vpip": false and "pfr": false if Hero checked their Big Blind option for free or folded preflop.
+        5. "outcome" must be strictly one of: "won", "lost", "whiffed", "wonPreflop".
+        6. Format each street cleanly ("PREFLOP", "FLOP", "TURN", "RIVER") with dollar signs for bets/raises. Leave unreached streets empty or "Not reached".
+        7. Estimate potSize and profitLoss (positive for won, negative for lost) accurately from the described bets if not explicitly stated.\(extraRules)
+
+        Return ONLY valid JSON matching this exact schema (no markdown fences):
+        {
+          "headline": "Short punchy title e.g. CO K♠ J♠ open takes $85 pot",
+          "heroPosition": "CO",
+          "villainPosition": "BB",
+          "heroCards": "K♠ J♠",
+          "outcome": "won",
+          "potSize": 85,
+          "profitLoss": 45,
+          "effectiveStacks": "$250",
+          "villainsDetail": "BB – Stack $250",
+          "preflopAction": "Hero (CO) opens to $12 / BB calls",
+          "flopAction": "Flop – K♦ 7♠ 2♣\\nBB checks / Hero c-bets $15 / BB calls",
+          "turnAction": "Turn – 4♥\\nBB checks / Hero bets $30 / BB folds",
+          "riverAction": "River – Not reached",
+          "handResult": "Hero takes down the $85 pot on the turn.",
+          "handNotes": "Clean value line vs passive BB.",
+          "vpip": true,
+          "pfr": true
+        }
+
+        RAW PLAYER DICTATION:
+        \"\"\"
+        \(rawText)
+        \"\"\"
+        """
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.timeoutInterval = 25
+
+        let body: [String: Any] = [
+            "contents": [
+                ["parts": [["text": prompt]]]
+            ],
+            "generationConfig": [
+                "responseMimeType": "application/json",
+                "temperature": 0.1
+            ]
+        ]
+
+        do {
+            request.httpBody = try JSONSerialization.data(withJSONObject: body)
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+                var errMsg = "Gemini request failed"
+                if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let err = json["error"] as? [String: Any],
+                   let msg = err["message"] as? String {
+                    errMsg = msg
+                }
+                return (fallback, false, errMsg)
+            }
+
+            guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let candidates = root["candidates"] as? [[String: Any]],
+                  let content = candidates.first?["content"] as? [String: Any],
+                  let parts = content["parts"] as? [[String: Any]],
+                  var rawJsonText = parts.first?["text"] as? String else {
+                return (fallback, false, "Unexpected Gemini response format")
+            }
+
+            // Strip any accidental markdown code fences
+            rawJsonText = rawJsonText
+                .replacingOccurrences(of: "```json", with: "")
+                .replacingOccurrences(of: "```", with: "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+
+            guard let jsonData = rawJsonText.data(using: .utf8) else {
+                return (fallback, false, "Failed to read Gemini JSON")
+            }
+
+            let decoded = try JSONDecoder().decode(GeminiHandJSON.self, from: jsonData)
+            let parsedOutcome = HandOutcome(rawValue: decoded.outcome ?? "") ?? fallback.outcome
+            let isPfr = decoded.pfr ?? fallback.pfr
+            let isVpip = isPfr ? true : (decoded.vpip ?? fallback.vpip)
+
+            let result = ParsedPokerHand(
+                headline: (decoded.headline?.isEmpty == false) ? decoded.headline! : fallback.headline,
+                heroPosition: (decoded.heroPosition?.isEmpty == false) ? decoded.heroPosition! : fallback.heroPosition,
+                villainPosition: (decoded.villainPosition?.isEmpty == false) ? decoded.villainPosition! : fallback.villainPosition,
+                heroCards: (decoded.heroCards?.isEmpty == false) ? decoded.heroCards! : fallback.heroCards,
+                outcome: parsedOutcome,
+                potSize: decoded.potSize ?? fallback.potSize,
+                profitLoss: decoded.profitLoss ?? fallback.profitLoss,
+                effectiveStacks: (decoded.effectiveStacks?.isEmpty == false) ? decoded.effectiveStacks! : fallback.effectiveStacks,
+                villainsDetail: (decoded.villainsDetail?.isEmpty == false) ? decoded.villainsDetail! : fallback.villainsDetail,
+                preflopAction: (decoded.preflopAction?.isEmpty == false) ? decoded.preflopAction! : fallback.preflopAction,
+                flopAction: decoded.flopAction ?? fallback.flopAction,
+                turnAction: decoded.turnAction ?? fallback.turnAction,
+                riverAction: decoded.riverAction ?? fallback.riverAction,
+                handResult: (decoded.handResult?.isEmpty == false) ? decoded.handResult! : fallback.handResult,
+                handNotes: (decoded.handNotes?.isEmpty == false) ? decoded.handNotes! : "Cleaned up with Gemini AI in Table Mate.",
+                vpip: isVpip,
+                pfr: isPfr
+            )
+
+            return (result, true, nil)
+        } catch {
+            return (fallback, false, error.localizedDescription)
+        }
+    }
+
     // MARK: - POKER RULE-BASED PARSER
 
     public struct ParsedPokerHand {

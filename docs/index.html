@@ -312,10 +312,18 @@
 
       <!-- ================= VIEW 2: SESSIONS LEDGER (Matching Screenshot 5.02.55) ================= -->
       <div id="view-sessions" class="hidden space-y-6">
-        <div class="flex justify-between items-center">
+        <div class="flex flex-wrap justify-between items-center gap-3">
           <div>
             <h2 class="text-2xl font-bold text-white">Sessions History</h2>
             <p class="text-xs text-gray-400" id="sessions-sub-count">17 total sessions · 68 hours recorded</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="downloadSessionsCSV()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-black transition shadow">
+              ⬇ Export Sessions CSV
+            </button>
+            <button onclick="downloadHandsCSV()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-[#133621] hover:bg-[#1a492d] text-emerald-300 border border-[#235b37] transition">
+              ⬇ Export Hands CSV
+            </button>
           </div>
         </div>
 
@@ -1000,6 +1008,76 @@
           handsList.appendChild(cardEl);
         });
       }
+    }
+
+    function csvEsc(val) {
+      const str = String(val ?? '').replace(/\r?\n/g, ' ');
+      return (str.includes(',') || str.includes('"')) ? '"' + str.replace(/"/g, '""') + '"' : str;
+    }
+
+    function triggerCSVDownload(filename, rows) {
+      const csv = rows.map(r => r.map(csvEsc).join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function downloadSessionsCSV() {
+      const rows = [['Date', 'Start Time', 'End Time', 'Duration (min)', 'Venue', 'Game', 'Status', 'Buy-In', 'Cash-Out', 'Net Profit', 'Hourly Rate', 'Hands', 'VPIP %', 'PFR %']];
+      liveSessions.forEach(s => {
+        const start = new Date(s.created_at);
+        const end = s.ended_at ? new Date(s.ended_at) : null;
+        const mins = (end && end > start) ? Math.max(1, Math.round((end - start) / 60000)) : (parseInt(s.planned_length_minutes) || 240);
+        const bi = parseFloat(s.buy_in) || 0;
+        const co = s.cash_out !== null && s.cash_out !== undefined ? parseFloat(s.cash_out) : bi;
+        const net = co - bi;
+        const hourly = net / Math.max(mins / 60, 0.25);
+        const hands = s.hands || [];
+        const dealt = Math.max(hands.length, Math.round((mins / 60) * (parseFloat(s.hands_per_hour) || 30)));
+        const vpipCount = hands.filter(h => h.vpip).length;
+        const pfrCount = hands.filter(h => h.pfr).length;
+        rows.push([
+          start.toISOString().slice(0, 10),
+          start.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }),
+          end ? end.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : (s.status || 'Live'),
+          mins,
+          s.venue || '',
+          s.game || '',
+          s.status || '',
+          bi.toFixed(2),
+          co.toFixed(2),
+          net.toFixed(2),
+          hourly.toFixed(2),
+          hands.length,
+          dealt > 0 ? ((vpipCount / dealt) * 100).toFixed(1) : '0.0',
+          dealt > 0 ? ((pfrCount / dealt) * 100).toFixed(1) : '0.0'
+        ]);
+      });
+      triggerCSVDownload('TableMate_Sessions.csv', rows);
+    }
+
+    function downloadHandsCSV() {
+      const rows = [['Session Date', 'Venue', 'Game', 'Time', 'Headline', 'Hero Position', 'Villain Position', 'Hero Cards', 'VPIP', 'PFR', 'Outcome', 'Pot Size', 'Profit/Loss', 'Preflop', 'Flop', 'Turn', 'River', 'Notes']];
+      liveSessions.forEach(s => {
+        const sDate = new Date(s.created_at).toISOString().slice(0, 10);
+        (s.hands || []).forEach(h => {
+          const hTime = h.created_at ? new Date(h.created_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : '';
+          rows.push([
+            sDate, s.venue || '', s.game || '', hTime,
+            h.headline || h.tag || '', h.hero_position || '', h.villain_position || '', h.hero_cards || '',
+            h.vpip ? 'TRUE' : 'FALSE', h.pfr ? 'TRUE' : 'FALSE', h.outcome || '',
+            h.pot_size ?? '', h.profit_loss ?? '',
+            h.preflop_action || '', h.flop_action || '', h.turn_action || '', h.river_action || '', h.hand_notes || ''
+          ]);
+        });
+      });
+      triggerCSVDownload('TableMate_Hands.csv', rows);
     }
 
     window.addEventListener('DOMContentLoaded', () => {

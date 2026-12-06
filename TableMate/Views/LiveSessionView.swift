@@ -9,6 +9,13 @@ public struct PendingHandMessage: Identifiable {
     public var selectedOutcome: HandOutcome?
 }
 
+public struct ChatStatusEntry: Identifiable {
+    public let id = UUID()
+    public var userText: String
+    public var botReply: String
+    public var timestamp: Date = Date()
+}
+
 public struct LiveSessionView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
@@ -27,6 +34,7 @@ public struct LiveSessionView: View {
     @State private var chatDraftText: String = ""
     @State private var pendingHandMessage: PendingHandMessage? = nil
     @State private var pendingIntervalCheckInNumber: Int? = nil
+    @State private var chatStatusEntries: [ChatStatusEntry] = []
     @State private var lastAutoPromptedInterval: Int = 0
     @State private var showingHandsDetailSheet: Bool = false
 
@@ -418,6 +426,18 @@ public struct LiveSessionView: View {
                                 )
                             }
 
+                            // Zero-hand interval notes & status confirmations
+                            ForEach(chatStatusEntries) { entry in
+                                iMessageOutgoingBubble(
+                                    text: entry.userText,
+                                    timestamp: formatTime(entry.timestamp)
+                                )
+                                iMessageIncomingBubble(
+                                    text: entry.botReply,
+                                    timestamp: formatTime(entry.timestamp)
+                                )
+                            }
+
                             // Active pending hand conversation in progress
                             if let pending = pendingHandMessage {
                                 iMessageOutgoingBubble(text: pending.tag, timestamp: "Just now")
@@ -436,7 +456,7 @@ public struct LiveSessionView: View {
                                     self.pendingIntervalCheckInNumber = session.completedCheckInsCount + 1
                                 }) {
                                     iMessageIncomingBubble(
-                                        text: "🔔 Check-in #\(session.completedCheckInsCount + 1) (\(nextCheckInRemainingFormatted))\nTap here to record mental state, or type a hand below.",
+                                        text: "🔔 Check-in #\(session.completedCheckInsCount + 1) (\(nextCheckInRemainingFormatted))\nTap here to record mood, type a hand, or reply '0' / 'none' if folded all.",
                                         timestamp: "Interval"
                                     )
                                 }
@@ -455,6 +475,11 @@ public struct LiveSessionView: View {
                     .onChange(of: session.hands.count) { _, _ in
                         withAnimation {
                             proxy.scrollTo("latest_checkin_prompt", anchor: .bottom)
+                        }
+                    }
+                    .onChange(of: chatStatusEntries.count) { _, _ in
+                        withAnimation {
+                            proxy.scrollTo(pendingIntervalCheckInNumber != nil ? "pending_checkin_bubble" : "latest_checkin_prompt", anchor: .bottom)
                         }
                     }
                     .onChange(of: pendingHandMessage?.tag) { _, _ in
@@ -787,6 +812,24 @@ public struct LiveSessionView: View {
             return
         } else if lower == "checkin" || lower == "check in" || lower == "check-in" || lower == "mental" {
             self.pendingIntervalCheckInNumber = session.completedCheckInsCount + 1
+            return
+        } else if PokerSpeechParser.isNoHandsResponse(text) {
+            if let dueNum = pendingIntervalCheckInNumber ?? dueCheckInNumber {
+                self.pendingIntervalCheckInNumber = dueNum
+                chatStatusEntries.append(
+                    ChatStatusEntry(
+                        userText: text,
+                        botReply: "✓ Recorded 0 hands VPIP'd this interval. Tap your mood below to complete Check-in #\(dueNum)."
+                    )
+                )
+            } else {
+                chatStatusEntries.append(
+                    ChatStatusEntry(
+                        userText: text,
+                        botReply: "✓ Logged 0 hands VPIP'd this interval (card dead / folded all). VPIP % stays accurate."
+                    )
+                )
+            }
             return
         }
 

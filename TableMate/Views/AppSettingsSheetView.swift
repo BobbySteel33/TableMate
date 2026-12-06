@@ -1,19 +1,41 @@
 import SwiftUI
 import SwiftData
+import UIKit
 
 public struct AppSettingsSheetView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
     @Query(sort: \Session.createdAt, order: .reverse) private var allSessions: [Session]
     @ObservedObject private var supabaseManager = SupabaseSyncManager.shared
 
     @AppStorage("poker_hands_per_hour_default") private var handsPerHourDefault: Double = 30.0
     @AppStorage("app_theme") private var currentThemeRaw: String = AppTheme.pokerFelt.rawValue
     @AppStorage("default_checkin_interval") private var defaultCheckInInterval: Int = 20
+    @AppStorage("linked_spreadsheet_url") private var linkedSpreadsheetUrl: String = ""
 
     @State private var customHphText: String = ""
     @State private var selectedPreset: Double = 30.0
     @State private var supabaseUrlInput: String = ""
     @State private var supabaseAnonKeyInput: String = ""
+
+    // Gemini AI settings
+    @State private var geminiApiKeyInput: String = ""
+    @State private var geminiModelSelection: String = "gemini-2.5-flash"
+    @State private var geminiCustomPromptInput: String = ""
+    @State private var geminiStatusMessage: String? = nil
+    @State private var geminiStatusIsSuccess: Bool = false
+    @State private var isTestingGemini: Bool = false
+
+    // Spreadsheet / CSV export
+    @State private var sessionsCSVUrl: URL? = nil
+    @State private var handsCSVUrl: URL? = nil
+    @State private var copiedSheetsScript: Bool = false
+
+    private let geminiModels = [
+        ("gemini-2.5-flash", "Gemini 2.5 Flash (Fast & Recommended)"),
+        ("gemini-2.5-pro", "Gemini 2.5 Pro (Deepest Analysis)"),
+        ("gemini-2.0-flash", "Gemini 2.0 Flash")
+    ]
 
     private let presets: [(rate: Double, label: String, desc: String)] = [
         (20.0, "20", "Slow / Home Game"),
@@ -33,19 +55,25 @@ public struct AppSettingsSheetView: View {
 
                 ScrollView {
                     VStack(spacing: 20) {
-                        // Section 1: Hands Per Hour
+                        // Section 1: Gemini AI for Talk the Hand
+                        geminiAISection
+
+                        // Section 2: Spreadsheet & Google Sheets Export
+                        spreadsheetSection
+
+                        // Section 3: Hands Per Hour
                         handsPerHourSection
 
-                        // Section 2: Stealth Themes
+                        // Section 4: Stealth Themes
                         themeSection
 
-                        // Section 3: Check-in Cadence
+                        // Section 5: Check-in Cadence
                         checkInIntervalSection
 
-                        // Section 4: Supabase Cloud Sync
+                        // Section 6: Supabase Cloud Sync
                         supabaseSyncSection
 
-                        // Section 5: Info
+                        // Section 7: Info
                         infoSection
                     }
                     .padding(.horizontal, 16)
@@ -70,6 +98,11 @@ public struct AppSettingsSheetView: View {
                 customHphText = "\(Int(selectedPreset))"
                 supabaseUrlInput = supabaseManager.supabaseUrl
                 supabaseAnonKeyInput = supabaseManager.supabaseAnonKey
+                geminiApiKeyInput = PokerSpeechParser.geminiApiKey
+                geminiModelSelection = PokerSpeechParser.geminiModel
+                geminiCustomPromptInput = PokerSpeechParser.geminiCustomPrompt
+                sessionsCSVUrl = supabaseManager.exportSessionsCSVFile(sessions: allSessions)
+                handsCSVUrl = supabaseManager.exportHandsCSVFile(sessions: allSessions)
             }
         }
     }
@@ -336,6 +369,244 @@ public struct AppSettingsSheetView: View {
                     .font(.system(size: 11))
                     .foregroundColor(PokerTheme.textMuted)
             }
+        }
+        .pokerCard(padding: 16, cornerRadius: 16)
+    }
+
+    // MARK: - Gemini AI (Talk the Hand) Section
+    private var geminiAISection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Image(systemName: "sparkles")
+                    .foregroundColor(PokerSpeechParser.isGeminiConfigured ? PokerTheme.primaryGreen : PokerTheme.winGold)
+                Text("GEMINI AI (TALK THE HAND)")
+                    .font(.system(size: 11, weight: .black))
+                    .foregroundColor(PokerTheme.textMuted)
+                    .tracking(1.0)
+                Spacer()
+                Text(PokerSpeechParser.isGeminiConfigured ? "Connected" : "Not Set")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundColor(PokerSpeechParser.isGeminiConfigured ? PokerTheme.primaryGreen : PokerTheme.textMuted)
+            }
+
+            Text("Connect your Google Gemini API key (free at aistudio.google.com) to structure dictated hands, detect VPIP/PFR, positions, and street-by-street action with full AI accuracy.")
+                .font(.system(size: 12))
+                .foregroundColor(PokerTheme.textSecondary)
+                .lineSpacing(2)
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Gemini API Key")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(PokerTheme.textSecondary)
+                SecureField("AIzaSy...", text: $geminiApiKeyInput)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .font(.system(size: 13, design: .monospaced))
+                    .foregroundColor(PokerTheme.textPrimary)
+                    .padding(10)
+                    .background(PokerTheme.subCardBackground)
+                    .cornerRadius(8)
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(PokerTheme.cardBorder, lineWidth: 1))
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Gemini Model")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(PokerTheme.textSecondary)
+                Picker("Gemini Model", selection: $geminiModelSelection) {
+                    ForEach(geminiModels, id: \.0) { modelId, label in
+                        Text(label).tag(modelId)
+                    }
+                }
+                .pickerStyle(.menu)
+                .tint(PokerTheme.primaryGreen)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(PokerTheme.subCardBackground)
+                .cornerRadius(8)
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(PokerTheme.cardBorder, lineWidth: 1))
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Custom Poker Instructions (Optional — paste your Gem rules)")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(PokerTheme.textSecondary)
+                TextField("e.g. Always note stack depth in BB, track villain player types...", text: $geminiCustomPromptInput, axis: .vertical)
+                    .lineLimit(2...5)
+                    .font(.system(size: 12))
+                    .foregroundColor(PokerTheme.textPrimary)
+                    .padding(10)
+                    .background(PokerTheme.subCardBackground)
+                    .cornerRadius(8)
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(PokerTheme.cardBorder, lineWidth: 1))
+            }
+
+            HStack(spacing: 10) {
+                Button(action: {
+                    PokerSpeechParser.geminiApiKey = geminiApiKeyInput
+                    PokerSpeechParser.geminiModel = geminiModelSelection
+                    PokerSpeechParser.geminiCustomPrompt = geminiCustomPromptInput
+                    geminiStatusIsSuccess = true
+                    geminiStatusMessage = geminiApiKeyInput.trimmingCharacters(in: .whitespaces).isEmpty ? "Cleared Gemini API key (using offline parser)." : "Saved Gemini AI settings!"
+                }) {
+                    Text("Save Gemini Settings")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(.black)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .background(PokerTheme.primaryGreen)
+                        .cornerRadius(8)
+                }
+
+                Button(action: {
+                    PokerSpeechParser.geminiApiKey = geminiApiKeyInput
+                    PokerSpeechParser.geminiModel = geminiModelSelection
+                    PokerSpeechParser.geminiCustomPrompt = geminiCustomPromptInput
+                    isTestingGemini = true
+                    geminiStatusMessage = nil
+                    Task {
+                        let result = await PokerSpeechParser.testGeminiConnection()
+                        isTestingGemini = false
+                        geminiStatusIsSuccess = result.success
+                        geminiStatusMessage = result.message
+                    }
+                }) {
+                    HStack(spacing: 4) {
+                        if isTestingGemini {
+                            ProgressView()
+                                .tint(PokerTheme.winGold)
+                        }
+                        Text(isTestingGemini ? "Testing..." : "Test Key")
+                    }
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundColor(PokerTheme.winGold)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 9)
+                    .background(PokerTheme.subCardBackground)
+                    .cornerRadius(8)
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(PokerTheme.winGold.opacity(0.4), lineWidth: 1))
+                }
+                .disabled(isTestingGemini)
+            }
+
+            if let msg = geminiStatusMessage {
+                Text(msg)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(geminiStatusIsSuccess ? PokerTheme.primaryGreen : PokerTheme.lossRed)
+            }
+        }
+        .pokerCard(padding: 16, cornerRadius: 16)
+    }
+
+    // MARK: - Spreadsheet & Google Sheets Section
+    private var spreadsheetSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Image(systemName: "tablecells.fill")
+                    .foregroundColor(PokerTheme.primaryGreen)
+                Text("SPREADSHEET & GOOGLE SHEETS")
+                    .font(.system(size: 11, weight: .black))
+                    .foregroundColor(PokerTheme.textMuted)
+                    .tracking(1.0)
+                Spacer()
+                Text("\(allSessions.count) sessions")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundColor(PokerTheme.primaryGreen)
+            }
+
+            Text("Export all sessions & hands to Google Sheets, Excel, or Apple Numbers — or link a live auto-updating Google Sheet directly to your Supabase cloud data.")
+                .font(.system(size: 12))
+                .foregroundColor(PokerTheme.textSecondary)
+                .lineSpacing(2)
+
+            // Instant CSV Export Buttons (ShareLink)
+            HStack(spacing: 10) {
+                if let url = sessionsCSVUrl {
+                    ShareLink(item: url) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "square.and.arrow.up")
+                                .font(.system(size: 12, weight: .bold))
+                            Text("Sessions CSV")
+                                .font(.system(size: 12, weight: .bold))
+                        }
+                        .foregroundColor(.black)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(PokerTheme.primaryGreen)
+                        .cornerRadius(10)
+                    }
+                }
+
+                if let hUrl = handsCSVUrl {
+                    ShareLink(item: hUrl) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "doc.text")
+                                .font(.system(size: 12, weight: .bold))
+                            Text("Hands CSV")
+                                .font(.system(size: 12, weight: .bold))
+                        }
+                        .foregroundColor(PokerTheme.textPrimary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(PokerTheme.subCardBackground)
+                        .cornerRadius(10)
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(PokerTheme.cardBorder, lineWidth: 1))
+                    }
+                }
+            }
+
+            // Linked Google Sheet URL bookmark
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Linked Google Sheet URL (Optional)")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(PokerTheme.textSecondary)
+                HStack(spacing: 8) {
+                    TextField("https://docs.google.com/spreadsheets/d/...", text: $linkedSpreadsheetUrl)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .font(.system(size: 12, design: .monospaced))
+                        .foregroundColor(PokerTheme.textPrimary)
+                        .padding(10)
+                        .background(PokerTheme.subCardBackground)
+                        .cornerRadius(8)
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(PokerTheme.cardBorder, lineWidth: 1))
+
+                    if let sheetURL = URL(string: linkedSpreadsheetUrl.trimmingCharacters(in: .whitespacesAndNewlines)),
+                       !linkedSpreadsheetUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Button(action: {
+                            openURL(sheetURL)
+                        }) {
+                            Image(systemName: "arrow.up.right.square.fill")
+                                .font(.system(size: 20))
+                                .foregroundColor(PokerTheme.primaryGreen)
+                        }
+                    }
+                }
+            }
+
+            // Live Google Sheets Auto-Sync Script Copy Button
+            Button(action: {
+                UIPasteboard.general.string = supabaseManager.googleSheetsAppsScript()
+                copiedSheetsScript = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                    copiedSheetsScript = false
+                }
+            }) {
+                HStack(spacing: 8) {
+                    Image(systemName: copiedSheetsScript ? "checkmark.circle.fill" : "doc.on.doc")
+                        .font(.system(size: 13, weight: .bold))
+                    Text(copiedSheetsScript ? "Copied! Paste in Sheets → Extensions → Apps Script" : "Copy Live Google Sheets Sync Script")
+                        .font(.system(size: 12, weight: .bold))
+                }
+                .foregroundColor(copiedSheetsScript ? PokerTheme.primaryGreen : PokerTheme.winGold)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .background(PokerTheme.subCardBackground)
+                .cornerRadius(10)
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke((copiedSheetsScript ? PokerTheme.primaryGreen : PokerTheme.winGold).opacity(0.4), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
         }
         .pokerCard(padding: 16, cornerRadius: 16)
     }

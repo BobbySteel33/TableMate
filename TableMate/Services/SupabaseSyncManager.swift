@@ -158,4 +158,208 @@ public final class SupabaseSyncManager: ObservableObject {
             throw NSError(domain: "TableMate", code: httpResponse.statusCode, userInfo: [NSLocalizedDescriptionKey: "Supabase returned HTTP \(httpResponse.statusCode)"])
         }
     }
+
+    // MARK: - SPREADSHEET & GOOGLE SHEETS EXPORT
+
+    private func csvEscape(_ raw: String) -> String {
+        let cleaned = raw.replacingOccurrences(of: "\r\n", with: " ").replacingOccurrences(of: "\n", with: " ")
+        if cleaned.contains(",") || cleaned.contains("\"") {
+            return "\"\(cleaned.replacingOccurrences(of: "\"", with: "\"\""))\""
+        }
+        return cleaned
+    }
+
+    public func generateSessionsCSV(sessions: [Session]) -> String {
+        var lines: [String] = [
+            "Date,Start Time,End Time,Duration (min),Duration,Venue,Game,Status,Buy-In,Cash-Out,Net Profit,Hourly Rate,Hands Logged,Est Hands Dealt,VPIP %,PFR %,Won,Lost,Whiffed,Won Preflop,Check-Ins,Mood Timeline"
+        ]
+
+        let sorted = sessions.sorted(by: { $0.createdAt > $1.createdAt })
+        let dateFormatter = DateFormatter()
+        dateFormatter.dateFormat = "yyyy-MM-dd"
+
+        for s in sorted {
+            let dateStr = dateFormatter.string(from: s.date)
+            let startStr = s.startTimeFormatted
+            let endStr = s.endTimeFormatted ?? (s.status == .paused ? "Paused" : "Live")
+            let durationMins = max(1, Int(round(s.elapsedSeconds / 60.0)))
+            let hours = max(s.elapsedSeconds / 3600.0, 1.0 / 60.0)
+            let cashOutVal = s.cashOut ?? s.buyIn
+            let netVal = cashOutVal - s.buyIn
+            let hourlyRate = netVal / hours
+            let moods = s.checkIns
+                .filter { $0.answeredAt != nil }
+                .sorted(by: { ($0.answeredAt ?? $0.scheduledAt) < ($1.answeredAt ?? $1.scheduledAt) })
+                .compactMap { $0.mentalState }
+                .joined(separator: " -> ")
+
+            let row: [String] = [
+                csvEscape(dateStr),
+                csvEscape(startStr),
+                csvEscape(endStr),
+                "\(durationMins)",
+                csvEscape(s.elapsedFormatted),
+                csvEscape(s.venue),
+                csvEscape(s.game),
+                csvEscape(s.statusRaw),
+                String(format: "%.2f", s.buyIn),
+                String(format: "%.2f", cashOutVal),
+                String(format: "%.2f", netVal),
+                String(format: "%.2f", hourlyRate),
+                "\(s.handsCount)",
+                "\(s.totalHandsDealt)",
+                String(format: "%.1f", s.vpipPercentage),
+                String(format: "%.1f", s.pfrPercentage),
+                "\(s.wonCount)",
+                "\(s.lostCount)",
+                "\(s.whiffedCount)",
+                "\(s.wonPreflopCount)",
+                "\(s.completedCheckInsCount)",
+                csvEscape(moods)
+            ]
+            lines.append(row.joined(separator: ","))
+        }
+
+        return lines.joined(separator: "\n")
+    }
+
+    public func generateHandsCSV(sessions: [Session]) -> String {
+        var lines: [String] = [
+            "Session Date,Venue,Game,Hand Time,Headline,Hero Position,Villain Position,Hero Cards,VPIP,PFR,Outcome,Pot Size,Profit/Loss,Effective Stacks,Preflop,Flop,Turn,River,Result,Notes"
+        ]
+
+        let dateFormatter = DateFormatter()
+        dateFormatter.dateFormat = "yyyy-MM-dd"
+
+        for s in sessions.sorted(by: { $0.createdAt > $1.createdAt }) {
+            let sDateStr = dateFormatter.string(from: s.date)
+            for h in s.hands.sorted(by: { $0.createdAt > $1.createdAt }) {
+                let row: [String] = [
+                    csvEscape(sDateStr),
+                    csvEscape(s.venue),
+                    csvEscape(s.game),
+                    csvEscape(h.createdAt.formatted(date: .omitted, time: .shortened)),
+                    csvEscape(h.headline ?? h.tag),
+                    csvEscape(h.heroPosition ?? ""),
+                    csvEscape(h.villainPosition ?? ""),
+                    csvEscape(h.heroCards ?? ""),
+                    h.effectiveVpip ? "TRUE" : "FALSE",
+                    h.effectivePfr ? "TRUE" : "FALSE",
+                    csvEscape(h.outcome?.title ?? ""),
+                    h.potSize != nil ? String(format: "%.2f", h.potSize!) : "",
+                    h.profitLoss != nil ? String(format: "%.2f", h.profitLoss!) : "",
+                    csvEscape(h.effectiveStacks ?? ""),
+                    csvEscape(h.preflopAction ?? ""),
+                    csvEscape(h.flopAction ?? ""),
+                    csvEscape(h.turnAction ?? ""),
+                    csvEscape(h.riverAction ?? ""),
+                    csvEscape(h.handResult ?? ""),
+                    csvEscape(h.handNotes ?? "")
+                ]
+                lines.append(row.joined(separator: ","))
+            }
+        }
+
+        return lines.joined(separator: "\n")
+    }
+
+    public func exportSessionsCSVFile(sessions: [Session]) -> URL? {
+        let csv = generateSessionsCSV(sessions: sessions)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("TableMate_Sessions.csv")
+        do {
+            try csv.write(to: url, atomically: true, encoding: .utf8)
+            return url
+        } catch {
+            return nil
+        }
+    }
+
+    public func exportHandsCSVFile(sessions: [Session]) -> URL? {
+        let csv = generateHandsCSV(sessions: sessions)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("TableMate_Hands.csv")
+        do {
+            try csv.write(to: url, atomically: true, encoding: .utf8)
+            return url
+        } catch {
+            return nil
+        }
+    }
+
+    /// Generates a ready-to-paste Google Apps Script that live-syncs Supabase sessions & hands into Google Sheets.
+    public func googleSheetsAppsScript() -> String {
+        let baseUrl = supabaseUrl.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
+        let key = supabaseAnonKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        return """
+        // Paste into Google Sheets: Extensions -> Apps Script -> Save -> Run syncTableMate()
+        const SUPABASE_URL = "\(baseUrl)";
+        const SUPABASE_KEY = "\(key)";
+
+        function onOpen() {
+          SpreadsheetApp.getUi()
+            .createMenu("Table Mate")
+            .addItem("Sync Sessions & Hands", "syncTableMate")
+            .addToUi();
+        }
+
+        function syncTableMate() {
+          const url = SUPABASE_URL + "/rest/v1/sessions?select=*,hands(*)&order=created_at.desc";
+          const res = UrlFetchApp.fetch(url, {
+            headers: { "apikey": SUPABASE_KEY, "Authorization": "Bearer " + SUPABASE_KEY }
+          });
+          const sessions = JSON.parse(res.getContentText());
+          const ss = SpreadsheetApp.getActiveSpreadsheet();
+
+          // 1. Sessions Tab
+          let sSheet = ss.getSheetByName("Sessions") || ss.insertSheet("Sessions");
+          sSheet.clear();
+          const sRows = [["Date","Start Time","End Time","Duration (min)","Venue","Game","Status","Buy-In","Cash-Out","Net Profit","Hourly Rate","Hands","VPIP %","PFR %"]];
+          const hRows = [["Session Date","Venue","Game","Time","Headline","Position","Cards","VPIP","PFR","Outcome","Pot","Profit/Loss","Preflop","Flop","Turn","River","Notes"]];
+
+          sessions.forEach(s => {
+            const start = new Date(s.created_at);
+            const end = s.ended_at ? new Date(s.ended_at) : null;
+            const mins = end ? Math.max(1, Math.round((end - start) / 60000)) : (s.planned_length_minutes || 240);
+            const bi = Number(s.buy_in || 0);
+            const co = s.cash_out != null ? Number(s.cash_out) : bi;
+            const net = co - bi;
+            const hourly = net / Math.max(mins / 60, 0.25);
+            const hands = s.hands || [];
+            const dealt = Math.max(hands.length, Math.round((mins / 60) * (s.hands_per_hour || 30)));
+            const vpipCount = hands.filter(h => h.vpip).length;
+            const pfrCount = hands.filter(h => h.pfr).length;
+
+            sRows.push([
+              Utilities.formatDate(start, Session.getScriptTimeZone(), "yyyy-MM-dd"),
+              Utilities.formatDate(start, Session.getScriptTimeZone(), "h:mm a"),
+              end ? Utilities.formatDate(end, Session.getScriptTimeZone(), "h:mm a") : (s.status || "Live"),
+              mins, s.venue || "", s.game || "", s.status || "",
+              bi, co, net, Number(hourly.toFixed(2)), hands.length,
+              dealt > 0 ? Number(((vpipCount / dealt) * 100).toFixed(1)) : 0,
+              dealt > 0 ? Number(((pfrCount / dealt) * 100).toFixed(1)) : 0
+            ]);
+
+            hands.forEach(h => {
+              const hDate = h.created_at ? new Date(h.created_at) : start;
+              hRows.push([
+                Utilities.formatDate(start, Session.getScriptTimeZone(), "yyyy-MM-dd"),
+                s.venue || "", s.game || "",
+                Utilities.formatDate(hDate, Session.getScriptTimeZone(), "h:mm a"),
+                h.headline || h.tag || "", h.hero_position || "", h.hero_cards || "",
+                !!h.vpip, !!h.pfr, h.outcome || "", h.pot_size || "", h.profit_loss || "",
+                h.preflop_action || "", h.flop_action || "", h.turn_action || "", h.river_action || "", h.hand_notes || ""
+              ]);
+            });
+          });
+
+          sSheet.getRange(1, 1, sRows.length, sRows[0].length).setValues(sRows);
+          sSheet.getRange(1, 1, 1, sRows[0].length).setFontWeight("bold");
+
+          // 2. Hands Tab
+          let hSheet = ss.getSheetByName("Hands") || ss.insertSheet("Hands");
+          hSheet.clear();
+          hSheet.getRange(1, 1, hRows.length, hRows[0].length).setValues(hRows);
+          hSheet.getRange(1, 1, 1, hRows[0].length).setFontWeight("bold");
+        }
+        """
+    }
 }

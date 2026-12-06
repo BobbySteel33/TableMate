@@ -10,7 +10,11 @@ public struct VoiceHandDictationSheet: View {
     public var onApply: (PokerSpeechParser.ParsedPokerHand) -> Void
 
     @State private var hasStarted: Bool = false
+    @State private var editableTranscript: String = ""
     @State private var parsedPreview: PokerSpeechParser.ParsedPokerHand? = nil
+    @State private var usedGeminiAI: Bool = false
+    @State private var isParsingWithGemini: Bool = false
+    @State private var geminiNotice: String? = nil
     @State private var pulseScale: CGFloat = 1.0
     @State private var permissionDenied: Bool = false
 
@@ -28,12 +32,25 @@ public struct VoiceHandDictationSheet: View {
                 ScrollView {
                     VStack(spacing: 20) {
                         // Header Guidance
-                        VStack(spacing: 6) {
+                        VStack(spacing: 8) {
                             Text("Speak Your Hand")
                                 .font(.system(size: 24, weight: .bold))
                                 .foregroundColor(PokerTheme.textPrimary)
 
-                            Text("Speak naturally: position, cards, bets, and streets.\nTable Mate cleans it up into structured hand history.")
+                            // Gemini AI Status Badge
+                            HStack(spacing: 6) {
+                                Image(systemName: PokerSpeechParser.isGeminiConfigured ? "sparkles" : "waveform")
+                                    .font(.system(size: 11, weight: .bold))
+                                Text(PokerSpeechParser.isGeminiConfigured ? "Powered by Gemini AI (\(PokerSpeechParser.geminiModel))" : "Offline Parser • Add Gemini API Key in Settings")
+                                    .font(.system(size: 11, weight: .bold))
+                            }
+                            .foregroundColor(PokerSpeechParser.isGeminiConfigured ? PokerTheme.primaryGreen : PokerTheme.winGold)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 5)
+                            .background((PokerSpeechParser.isGeminiConfigured ? PokerTheme.primaryGreen : PokerTheme.winGold).opacity(0.14))
+                            .cornerRadius(12)
+
+                            Text("Speak naturally or edit the text below: position, cards, bets, and streets.")
                                 .font(.system(size: 13))
                                 .foregroundColor(PokerTheme.textSecondary)
                                 .multilineTextAlignment(.center)
@@ -43,10 +60,33 @@ public struct VoiceHandDictationSheet: View {
 
                         // Pulsing Mic Button
                         micRecordingButton
-                            .padding(.vertical, 14)
+                            .padding(.vertical, 10)
 
-                        // Live Speech Transcript Box
+                        // Live / Editable Speech Transcript Box
                         transcriptBox
+
+                        // Gemini Loading Banner
+                        if isParsingWithGemini {
+                            HStack(spacing: 10) {
+                                ProgressView()
+                                    .tint(PokerTheme.winGold)
+                                Text("Gemini is structuring your hand...")
+                                    .font(.system(size: 13, weight: .bold))
+                                    .foregroundColor(PokerTheme.winGold)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(14)
+                            .background(PokerTheme.cardBackground)
+                            .cornerRadius(14)
+                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(PokerTheme.winGold.opacity(0.4), lineWidth: 1))
+                        }
+
+                        if let notice = geminiNotice {
+                            Text(notice)
+                                .font(.system(size: 11))
+                                .foregroundColor(PokerTheme.winGold)
+                                .multilineTextAlignment(.center)
+                        }
 
                         // Cleaned-Up Parsed Hand Preview Card
                         if let parsed = parsedPreview {
@@ -54,7 +94,7 @@ public struct VoiceHandDictationSheet: View {
                         }
 
                         // Sample prompt helper
-                        if !speechParser.isRecording && parsedPreview == nil {
+                        if !speechParser.isRecording && parsedPreview == nil && !isParsingWithGemini {
                             samplePromptHelper
                         }
                     }
@@ -83,6 +123,11 @@ public struct VoiceHandDictationSheet: View {
                         .foregroundColor(PokerTheme.primaryGreen)
                         .fontWeight(.bold)
                     }
+                }
+            }
+            .onChange(of: speechParser.liveTranscript) { _, newText in
+                if speechParser.isRecording {
+                    editableTranscript = newText
                 }
             }
             .onDisappear {
@@ -124,26 +169,54 @@ public struct VoiceHandDictationSheet: View {
         }
     }
 
-    // MARK: - Live Transcript Box
+    // MARK: - Live & Editable Transcript Box
     private var transcriptBox: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Circle()
                     .fill(speechParser.isRecording ? PokerTheme.winGold : PokerTheme.cardBorder)
                     .frame(width: 8, height: 8)
-                Text(speechParser.isRecording ? "LIVE TRANSCRIPT" : "TRANSCRIPTION")
+                Text(speechParser.isRecording ? "LIVE TRANSCRIPT" : "TRANSCRIPT (TAP TO EDIT OR TYPE)")
                     .font(.system(size: 11, weight: .black))
                     .foregroundColor(PokerTheme.textMuted)
                 Spacer()
+                if !editableTranscript.isEmpty && !speechParser.isRecording {
+                    Button("Clear") {
+                        editableTranscript = ""
+                        parsedPreview = nil
+                        geminiNotice = nil
+                    }
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundColor(PokerTheme.textMuted)
+                }
             }
 
-            Text(speechParser.liveTranscript.isEmpty ? "Tap the mic and describe the hand..." : speechParser.liveTranscript)
+            TextField("Tap the mic or type/paste your hand note...", text: $editableTranscript, axis: .vertical)
                 .font(.system(size: 15))
-                .foregroundColor(speechParser.liveTranscript.isEmpty ? PokerTheme.textMuted : PokerTheme.textPrimary)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .foregroundColor(PokerTheme.textPrimary)
+                .lineLimit(3...8)
                 .padding(12)
                 .background(PokerTheme.subCardBackground)
                 .cornerRadius(10)
+
+            if !speechParser.isRecording && !editableTranscript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Button(action: {
+                    runHandCleanup()
+                }) {
+                    HStack(spacing: 6) {
+                        Image(systemName: PokerSpeechParser.isGeminiConfigured ? "sparkles" : "wand.and.stars")
+                            .font(.system(size: 13, weight: .bold))
+                        Text(PokerSpeechParser.isGeminiConfigured ? "Clean Up with Gemini AI" : "Clean Up Hand")
+                            .font(.system(size: 13, weight: .heavy))
+                    }
+                    .foregroundColor(.black)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .background(PokerTheme.winGold)
+                    .cornerRadius(10)
+                }
+                .disabled(isParsingWithGemini)
+            }
         }
         .pokerCard(padding: 14, cornerRadius: 14)
     }
@@ -152,11 +225,11 @@ public struct VoiceHandDictationSheet: View {
     private func cleanedUpPreviewCard(parsed: PokerSpeechParser.ParsedPokerHand) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Image(systemName: "wand.and.stars")
-                    .foregroundColor(PokerTheme.winGold)
-                Text("CLEANED UP HAND")
+                Image(systemName: usedGeminiAI ? "sparkles" : "wand.and.stars")
+                    .foregroundColor(usedGeminiAI ? PokerTheme.primaryGreen : PokerTheme.winGold)
+                Text(usedGeminiAI ? "GEMINI AI CLEANED" : "CLEANED UP HAND")
                     .font(.system(size: 11, weight: .black))
-                    .foregroundColor(PokerTheme.winGold)
+                    .foregroundColor(usedGeminiAI ? PokerTheme.primaryGreen : PokerTheme.winGold)
                 Spacer()
                 Text(parsed.outcome.title)
                     .font(.system(size: 12, weight: .bold))
@@ -293,15 +366,15 @@ public struct VoiceHandDictationSheet: View {
         .padding(.horizontal, 4)
     }
 
-    // MARK: - Recording Actions
+    // MARK: - Recording & Gemini Cleanup Actions
     private func toggleRecording() {
         if speechParser.isRecording {
             speechParser.stopRecording()
             pulseScale = 1.0
-            // Run rule-based poker cleanup parser
             if !speechParser.liveTranscript.isEmpty {
-                self.parsedPreview = PokerSpeechParser.parseRawTranscript(speechParser.liveTranscript)
+                editableTranscript = speechParser.liveTranscript
             }
+            runHandCleanup()
         } else {
             Task {
                 let granted = await speechParser.requestPermissions()
@@ -311,12 +384,41 @@ public struct VoiceHandDictationSheet: View {
                 }
                 do {
                     parsedPreview = nil
+                    geminiNotice = nil
+                    usedGeminiAI = false
+                    editableTranscript = ""
                     try speechParser.startRecording()
                     pulseScale = 1.25
                 } catch {
                     print("Dictation start error: \(error)")
                 }
             }
+        }
+    }
+
+    private func runHandCleanup() {
+        let raw = editableTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty else { return }
+
+        if PokerSpeechParser.isGeminiConfigured {
+            isParsingWithGemini = true
+            geminiNotice = nil
+            Task {
+                let result = await PokerSpeechParser.parseWithGemini(
+                    raw,
+                    gameContext: session.game,
+                    venueContext: session.venue
+                )
+                self.isParsingWithGemini = false
+                self.parsedPreview = result.hand
+                self.usedGeminiAI = result.usedGemini
+                if !result.usedGemini, let err = result.errorMessage {
+                    self.geminiNotice = "Gemini unavailable (\(err)) — used offline parser."
+                }
+            }
+        } else {
+            self.parsedPreview = PokerSpeechParser.parseRawTranscript(raw)
+            self.usedGeminiAI = false
         }
     }
 }

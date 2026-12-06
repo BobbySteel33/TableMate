@@ -392,7 +392,7 @@ public struct CheckInSheetView: View {
             }
 
             HStack(spacing: 10) {
-                TextField("Type hand notes...", text: $handTag)
+                TextField("Type hand notes, or '0' / 'none' if folded all...", text: $handTag)
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundColor(PokerTheme.textPrimary)
                     .autocorrectionDisabled()
@@ -414,8 +414,20 @@ public struct CheckInSheetView: View {
             .cornerRadius(12)
             .overlay(
                 RoundedRectangle(cornerRadius: 12)
-                    .stroke(PokerTheme.cardBorder, lineWidth: 1)
+                    .stroke(PokerSpeechParser.isNoHandsResponse(handTag) ? PokerTheme.primaryGreen.opacity(0.6) : PokerTheme.cardBorder, lineWidth: 1)
             )
+
+            if PokerSpeechParser.isNoHandsResponse(handTag) {
+                HStack(spacing: 6) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(PokerTheme.primaryGreen)
+                    Text("Recognized as 0 hands VPIP'd this interval (no hand will be logged)")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(PokerTheme.primaryGreen)
+                }
+                .padding(.top, 2)
+            }
         }
     }
 
@@ -521,9 +533,16 @@ public struct CheckInSheetView: View {
     }
 
     private func saveCheckIn() {
+        let trimmed = handTag.trimmingCharacters(in: .whitespaces)
+        let typedNoHands = PokerSpeechParser.isNoHandsResponse(trimmed)
+
         if !isIntervalCheckIn {
+            // If player typed "0", "none", "nothing", etc., treat as 0 hands played without creating a hand
+            if typedNoHands {
+                dismiss()
+                return
+            }
             // Pure hand logging between intervals: no check-in, no mental state!
-            let trimmed = handTag.trimmingCharacters(in: .whitespaces)
             let finalTag = trimmed.isEmpty ? "Hand #\(session.hands.count + 1)" : trimmed
             let hand = Hand(
                 sessionId: session.id,
@@ -538,6 +557,9 @@ public struct CheckInSheetView: View {
             modelContext.insert(hand)
             session.hands.append(hand)
             try? modelContext.save()
+            Task {
+                await SupabaseSyncManager.shared.syncSession(session)
+            }
             dismiss()
             return
         }
@@ -556,8 +578,7 @@ public struct CheckInSheetView: View {
         modelContext.insert(checkIn)
         session.checkIns.append(checkIn)
 
-        let trimmed = handTag.trimmingCharacters(in: .whitespaces)
-        let hasHandInput = (selectedOutcome != nil) || isSplitPot || !trimmed.isEmpty
+        let hasHandInput = !typedNoHands && ((selectedOutcome != nil) || isSplitPot || !trimmed.isEmpty)
 
         if !noHandsPlayedThisInterval && hasHandInput {
             let finalTag = trimmed.isEmpty ? "Hand #\(session.hands.count + 1)" : trimmed
