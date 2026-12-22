@@ -133,24 +133,24 @@
           </nav>
         </div>
 
-        <!-- Analyse Section (Pro Features) -->
+        <!-- Analyse Section (Replayer & Database Analyzer Hub) -->
         <div>
           <div class="flex items-center justify-between px-3 mb-2">
-            <p class="text-[10px] font-black uppercase tracking-wider text-gray-500">Analyse</p>
-            <span class="text-[9px] bg-amber-500/20 text-amber-300 px-1.5 py-0.2 rounded border border-amber-500/30 font-bold">PRO SUITE</span>
+            <p class="text-[10px] font-black uppercase tracking-wider text-gray-500">Replayer & Analyzer</p>
+            <span class="text-[9px] bg-amber-500/20 text-amber-300 px-1.5 py-0.2 rounded border border-amber-500/30 font-bold">LIVE HUB</span>
           </div>
           <nav class="space-y-1">
-            <button onclick="handleProNav('hand-analysis')" id="nav-analysis" class="nav-btn w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold text-gray-300 hover:bg-[#112d1b] hover:text-white transition">
+            <button onclick="switchView('hand-analysis')" id="nav-analysis" class="nav-btn w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold text-gray-300 hover:bg-[#112d1b] hover:text-white transition">
               <div class="flex items-center gap-3">
-                <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
-                <span>Range & Equity Analyzer</span>
+                <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                <span>Hand Replayer & Matrix</span>
               </div>
-              <span class="text-[9px] text-amber-400 font-bold">★</span>
+              <span class="text-[9px] text-amber-400 font-bold">▶</span>
             </button>
-            <button onclick="handleProNav('hand-insights')" id="nav-insights" class="nav-btn w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold text-gray-300 hover:bg-[#112d1b] hover:text-white transition">
+            <button onclick="switchView('hand-insights')" id="nav-insights" class="nav-btn w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold text-gray-300 hover:bg-[#112d1b] hover:text-white transition">
               <div class="flex items-center gap-3">
                 <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
-                <span>Position Leak Finder</span>
+                <span>Database & Leak Analyzer</span>
               </div>
               <span class="text-[9px] text-amber-400 font-bold">★</span>
             </button>
@@ -438,20 +438,44 @@
         </div>
       </div>
 
-      <!-- ================= VIEW 5: HANDS DATABASE (Matching Screenshot 5.03.37) ================= -->
-      <div id="view-hands" class="hidden space-y-6">
-        <div class="flex justify-between items-center">
+      <!-- ================= VIEW 5: HANDS DATABASE (LIVE SUPABASE) ================= -->
+      <div id="view-hands" class="hidden space-y-5">
+        <div class="flex flex-wrap justify-between items-center gap-3">
           <div>
             <h2 class="text-2xl font-bold text-white">Hands Database</h2>
-            <p class="text-xs text-gray-400">178 hands logged via live session voice dictation & manual entry</p>
+            <p class="text-xs text-gray-400" id="hands-db-subtitle">Loading synced hands from Supabase...</p>
           </div>
-          <button onclick="handleProNav('hand-analysis')" class="bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-black font-extrabold text-xs px-4 py-2 rounded-xl flex items-center gap-2 shadow">
-            <span>★</span> Open in Range & Equity Analyzer
-          </button>
+          <div class="flex items-center gap-2">
+            <button onclick="downloadHandsCSV()" class="bg-[#122e1d] hover:bg-[#183d26] text-emerald-300 border border-[#235b37] font-bold text-xs px-3.5 py-2 rounded-xl transition">
+              ⬇ Export Hands CSV
+            </button>
+            <button onclick="switchView('hand-analysis')" class="bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-black font-extrabold text-xs px-4 py-2 rounded-xl flex items-center gap-2 shadow">
+              <span>▶</span> Open Hand Replayer
+            </button>
+          </div>
+        </div>
+
+        <!-- Search & Filter Bar -->
+        <div class="bg-[#0c2214] border border-[#184226] rounded-2xl p-3.5 flex flex-wrap gap-3 items-center">
+          <input id="hands-search-input" oninput="renderHandsDatabase()" type="text" placeholder="Search cards, action, venue, notes (e.g. KJs, iso, 3!, PBKC)..." class="flex-1 min-w-[200px] bg-[#07170c] border border-[#1a4429] rounded-xl px-3.5 py-2 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-emerald-500">
+          <select id="hands-pos-filter" onchange="renderHandsDatabase()" class="bg-[#07170c] border border-[#1a4429] rounded-xl px-3 py-2 text-xs text-gray-200 focus:outline-none">
+            <option value="">All Positions</option>
+            <option value="UTG">UTG</option><option value="UTG+1">UTG+1</option><option value="MP">MP</option>
+            <option value="LJ">LJ</option><option value="HJ">HJ</option><option value="CO">CO</option>
+            <option value="BTN">BTN</option><option value="SB">SB</option><option value="BB">BB</option>
+          </select>
+          <select id="hands-action-filter" onchange="renderHandsDatabase()" class="bg-[#07170c] border border-[#1a4429] rounded-xl px-3 py-2 text-xs text-gray-200 focus:outline-none">
+            <option value="">All Actions & Outcomes</option>
+            <option value="pfr">PFR (Raises / Opens / 3!)</option>
+            <option value="call">Calls / Flats / Limps</option>
+            <option value="won">Won (incl. Won Preflop)</option>
+            <option value="lost">Lost (Postflop)</option>
+            <option value="whiffed">Whiffed (Gave Up Postflop)</option>
+          </select>
         </div>
 
         <!-- Hand Cards List -->
-        <div id="hands-list-container" class="space-y-4">
+        <div id="hands-list-container" class="space-y-3">
         </div>
       </div>
 
@@ -459,190 +483,168 @@
       <div id="view-locations" class="hidden space-y-6">
         <div class="bg-[#0c2214] border border-[#184226] rounded-2xl p-6 shadow-xl">
           <h2 class="text-2xl font-bold text-white mb-1">Venues & Cardrooms</h2>
-          <p class="text-xs text-gray-400 mb-6">Performance analysis by location</p>
-
-          <div class="space-y-4">
-            <div class="p-4 bg-[#08180e] rounded-xl border border-[#163a22] flex justify-between items-center">
-              <div>
-                <span class="font-extrabold text-white text-sm">Isle Casino</span>
-                <p class="text-xs text-gray-400 mt-0.5">3 sessions · $1,000 buy-ins · $1,515 cash-out</p>
-              </div>
-              <span class="text-base font-extrabold text-emerald-400 mono">+$515.00</span>
-            </div>
-
-            <div class="p-4 bg-[#08180e] rounded-xl border border-[#163a22] flex justify-between items-center">
-              <div>
-                <span class="font-extrabold text-white text-sm">Seminole Coconut Creek</span>
-                <p class="text-xs text-gray-400 mt-0.5">1 session · $400 buy-in · $890 cash-out</p>
-              </div>
-              <span class="text-base font-extrabold text-emerald-400 mono">+$490.00</span>
-            </div>
-
-            <div class="p-4 bg-[#08180e] rounded-xl border border-[#163a22] flex justify-between items-center">
-              <div>
-                <span class="font-extrabold text-white text-sm">Bellagio</span>
-                <p class="text-xs text-gray-400 mt-0.5">1 session · $500 buy-in · $950 cash-out</p>
-              </div>
-              <span class="text-base font-extrabold text-emerald-400 mono">+$450.00</span>
-            </div>
-
-            <div class="p-4 bg-[#08180e] rounded-xl border border-[#163a22] flex justify-between items-center">
-              <div>
-                <span class="font-extrabold text-white text-sm">Seminole Hard Rock</span>
-                <p class="text-xs text-gray-400 mt-0.5">1 session · $400 buy-in · $780 cash-out</p>
-              </div>
-              <span class="text-base font-extrabold text-emerald-400 mono">+$380.00</span>
-            </div>
-
-            <div class="p-4 bg-[#08180e] rounded-xl border border-[#163a22] flex justify-between items-center">
-              <div>
-                <span class="font-extrabold text-white text-sm">PBKC (Palm Beach Kennel Club)</span>
-                <p class="text-xs text-gray-400 mt-0.5">11 sessions · $2,800 buy-ins · $3,132 cash-out</p>
-              </div>
-              <span class="text-base font-extrabold text-emerald-400 mono">+$332.00</span>
-            </div>
-          </div>
+          <p class="text-xs text-gray-400 mb-6">Live performance breakdown by cardroom</p>
+          <div id="venues-list-container" class="space-y-3"></div>
         </div>
       </div>
 
-      <!-- ================= VIEW 7: HAND ANALYSIS (PRO SUITE - Screenshot 5.07.37) ================= -->
+      <!-- ================= VIEW 7: INTERACTIVE HAND REPLAYER & LIVE RANGE MATRIX ================= -->
       <div id="view-hand-analysis" class="hidden space-y-6">
         <div class="bg-[#0c2214] border border-[#184226] rounded-2xl p-6 shadow-xl">
-          <div class="flex justify-between items-center mb-6">
+          <div class="flex flex-wrap justify-between items-center gap-3 mb-5">
             <div>
               <div class="flex items-center gap-2">
-                <h2 class="text-xl font-black text-white">Analysing Hand vs Ron from the Pit</h2>
-                <span class="text-[10px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded font-bold border border-amber-500/40">PRO ANALYZER</span>
+                <h2 id="replayer-title" class="text-xl font-black text-white">Interactive Hand Replayer</h2>
+                <span id="replayer-badge" class="text-[10px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded font-bold border border-amber-500/40">LIVE REPLAYER</span>
               </div>
-              <p class="text-xs text-gray-400">PBKC · $1/$2 NLH · UTG+1 vs MP</p>
+              <p id="replayer-subtitle" class="text-xs text-gray-400 mt-0.5">Select any synced hand below to step through every street</p>
             </div>
-            <button onclick="alert('Hand simulation replay')" class="bg-[#122e1d] hover:bg-[#183d26] text-emerald-300 font-bold text-xs px-3 py-1.5 rounded-lg border border-[#205232] transition">
-              ▶ Replay this hand
-            </button>
+            <div class="flex items-center gap-2">
+              <select id="replayer-hand-picker" onchange="openHandInReplayer(this.value)" class="bg-[#07170c] border border-[#1d4d2e] rounded-xl px-3 py-1.5 text-xs text-white max-w-[260px]">
+              </select>
+              <button onclick="replayerToggleAuto()" id="replayer-play-btn" class="bg-emerald-500 hover:bg-emerald-400 text-black font-extrabold text-xs px-3.5 py-1.5 rounded-xl transition shadow">
+                ▶ Play Hand
+              </button>
+            </div>
           </div>
 
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <!-- Left 5 cols: Board & Equity -->
-            <div class="lg:col-span-5 space-y-4">
-              <!-- Hero Hole Cards -->
-              <div class="p-4 bg-[#08180e] rounded-xl border border-[#153a21]">
-                <span class="text-xs font-bold text-gray-300 block mb-2">Hero Hand</span>
-                <div class="flex gap-2">
-                  <div class="w-10 h-14 bg-white rounded-lg flex flex-col items-center justify-center font-black text-sm text-black border shadow">
-                    <span>A</span><span>♠</span>
+            <!-- Left 7 cols: Visual Poker Table Replayer -->
+            <div class="lg:col-span-7 space-y-4">
+              <!-- Oval Casino Table -->
+              <div class="relative rounded-[44px] bg-gradient-to-b from-[#0f3d21] via-[#0c311a] to-[#082212] border-[6px] border-[#20160d] shadow-2xl p-6 min-h-[290px] flex flex-col justify-between ring-1 ring-emerald-500/30">
+                <!-- Top Villain Seat -->
+                <div class="flex justify-center">
+                  <div class="px-4 py-2 rounded-xl bg-[#07150c]/90 border border-[#1f4d30] text-center min-w-[160px]">
+                    <div class="flex items-center justify-center gap-2">
+                      <span id="replayer-villain-pos" class="text-[10px] font-black bg-amber-500/20 text-amber-300 px-1.5 py-0.5 rounded">BB</span>
+                      <span id="replayer-villain-name" class="text-xs font-bold text-gray-200">Villain</span>
+                    </div>
+                    <p id="replayer-villain-stack" class="text-[10px] text-gray-400 mt-0.5">Stack Unknown</p>
                   </div>
-                  <div class="w-10 h-14 bg-white rounded-lg flex flex-col items-center justify-center font-black text-sm text-red-600 border shadow">
-                    <span>A</span><span>♥</span>
+                </div>
+
+                <!-- Center Pot + Board Cards -->
+                <div class="my-4 text-center space-y-3">
+                  <div class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-black/45 border border-amber-500/30">
+                    <span class="text-[10px] font-bold uppercase text-gray-400">Pot</span>
+                    <span id="replayer-pot-val" class="text-sm font-black text-amber-400 mono">$0</span>
+                    <span class="text-gray-600">·</span>
+                    <span id="replayer-street-label" class="text-[10px] font-black uppercase text-emerald-400">PREFLOP</span>
+                  </div>
+
+                  <div id="replayer-board-cards" class="flex justify-center gap-2 min-h-[56px] items-center">
+                    <span class="text-xs text-emerald-200/40 italic">Preflop — no community cards dealt yet</span>
+                  </div>
+                </div>
+
+                <!-- Bottom Hero Seat -->
+                <div class="flex justify-center items-center gap-4">
+                  <div id="replayer-hero-cards" class="flex gap-1.5"></div>
+                  <div class="px-4 py-2 rounded-xl bg-[#07150c]/95 border border-emerald-500/50">
+                    <div class="flex items-center gap-2">
+                      <span id="replayer-hero-pos" class="text-[10px] font-black bg-emerald-500 text-black px-1.5 py-0.5 rounded">CO</span>
+                      <span class="text-xs font-extrabold text-white">Hero</span>
+                      <span id="replayer-pfr-chip" class="text-[9px] font-black bg-amber-500/20 text-amber-300 px-1.5 py-0.5 rounded">PFR</span>
+                    </div>
+                    <p id="replayer-hero-result" class="text-[11px] font-bold text-emerald-400 mt-0.5 mono">Won</p>
                   </div>
                 </div>
               </div>
 
-              <!-- Board Runout -->
-              <div class="p-4 bg-[#08180e] rounded-xl border border-[#153a21]">
-                <span class="text-xs font-bold text-gray-300 block mb-2">Board</span>
-                <div class="flex gap-1.5">
-                  <div class="w-9 h-12 bg-white rounded flex flex-col items-center justify-center font-bold text-xs text-red-600 shadow"><span>9</span><span>♥</span></div>
-                  <div class="w-9 h-12 bg-white rounded flex flex-col items-center justify-center font-bold text-xs text-red-600 shadow"><span>9</span><span>♦</span></div>
-                  <div class="w-9 h-12 bg-white rounded flex flex-col items-center justify-center font-bold text-xs text-black shadow"><span>6</span><span>♠</span></div>
-                  <div class="w-9 h-12 bg-white rounded flex flex-col items-center justify-center font-bold text-xs text-red-600 shadow"><span>A</span><span>♦</span></div>
-                  <div class="w-9 h-12 bg-white rounded flex flex-col items-center justify-center font-bold text-xs text-black shadow"><span>9</span><span>♣</span></div>
+              <!-- Street Stepper Controls -->
+              <div class="bg-[#08180e] border border-[#153a21] rounded-xl p-4 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex gap-1.5" id="replayer-street-tabs">
+                    <button onclick="setReplayerStep(0)" class="rp-step-btn px-3 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-500 text-black" data-step="0">Preflop</button>
+                    <button onclick="setReplayerStep(1)" class="rp-step-btn px-3 py-1.5 rounded-lg text-[11px] font-bold bg-[#112c1b] text-gray-300" data-step="1">Flop</button>
+                    <button onclick="setReplayerStep(2)" class="rp-step-btn px-3 py-1.5 rounded-lg text-[11px] font-bold bg-[#112c1b] text-gray-300" data-step="2">Turn</button>
+                    <button onclick="setReplayerStep(3)" class="rp-step-btn px-3 py-1.5 rounded-lg text-[11px] font-bold bg-[#112c1b] text-gray-300" data-step="3">River</button>
+                    <button onclick="setReplayerStep(4)" class="rp-step-btn px-3 py-1.5 rounded-lg text-[11px] font-bold bg-[#112c1b] text-gray-300" data-step="4">Result</button>
+                  </div>
+                  <div class="flex gap-1.5">
+                    <button onclick="stepReplayer(-1)" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-[#112c1b] hover:bg-[#194028] text-white">◀ Prev</button>
+                    <button onclick="stepReplayer(1)" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-[#112c1b] hover:bg-[#194028] text-white">Next ▶</button>
+                  </div>
                 </div>
-              </div>
 
-              <!-- Equity Readout -->
-              <div class="p-4 bg-[#08180e] rounded-xl border border-[#153a21]">
-                <div class="flex justify-between items-center text-xs text-gray-400 mb-1">
-                  <span>Equity Calculation</span>
-                  <span class="mono">±0.2 · 30,208 runouts</span>
-                </div>
-                <div class="flex justify-between items-baseline">
-                  <div>
-                    <span class="text-2xl font-black text-emerald-400 mono">96.1%</span>
-                    <span class="text-xs text-gray-300 block">Hero</span>
-                  </div>
-                  <div class="text-right">
-                    <span class="text-xl font-black text-red-400 mono">3.9%</span>
-                    <span class="text-xs text-gray-300 block">Ron (MP)</span>
-                  </div>
-                </div>
-                <div class="w-full bg-[#1b4028] h-2 rounded-full overflow-hidden mt-3">
-                  <div class="bg-emerald-400 h-full w-[96.1%]"></div>
+                <div class="p-3 bg-[#051008] rounded-lg border border-[#143620]">
+                  <p id="replayer-action-text" class="text-xs text-gray-200 leading-relaxed whitespace-pre-line">Select a hand to replay its street-by-street action.</p>
                 </div>
               </div>
             </div>
 
-            <!-- Right 7 cols: 13x13 Interactive Range Matrix -->
-            <div class="lg:col-span-7 p-4 bg-[#08180e] rounded-xl border border-[#153a21] space-y-3">
+            <!-- Right 5 cols: Live 13x13 Hand Frequency Matrix (Real Logged Hands) -->
+            <div class="lg:col-span-5 p-4 bg-[#08180e] rounded-xl border border-[#153a21] space-y-3">
               <div class="flex justify-between items-center">
-                <span class="text-xs font-bold text-white">Villain Range: MP Open</span>
-                <span id="range-pct-readout" class="text-xs font-mono font-bold text-emerald-400">16.0% (216 combos)</span>
+                <div>
+                  <span class="text-xs font-bold text-white block">Live 13×13 Hand Matrix</span>
+                  <span class="text-[10px] text-gray-400">Your actual logged hands · click any combo to filter</span>
+                </div>
+                <span id="range-pct-readout" class="text-xs font-mono font-bold text-emerald-400">0 combos</span>
               </div>
 
-              <div class="flex items-center gap-2">
-                <input type="range" min="0" max="100" value="16" oninput="updateRangeSlider(this.value)" class="w-full accent-emerald-500 cursor-pointer">
-                <span id="slider-val" class="mono text-xs font-bold text-gray-300 w-12 text-right">16.0%</span>
-              </div>
-
-              <!-- 13x13 Range Grid -->
               <div id="range-grid" class="grid grid-cols-13 gap-[1px] bg-[#051108] p-1.5 rounded-xl border border-[#163a22]" style="display: grid; grid-template-columns: repeat(13, minmax(0, 1fr));">
+              </div>
+
+              <div id="matrix-cell-detail" class="p-2.5 bg-[#051008] rounded-lg border border-[#143620] text-[11px] text-gray-300">
+                Hover or tap a highlighted hand combo to inspect your real frequency & win rate.
               </div>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- ================= VIEW 8: POSITION LEAK FINDER (PRO SUITE - Screenshot 5.04.46) ================= -->
+      <!-- ================= VIEW 8: LIVE DATABASE & POSITION LEAK ANALYZER ================= -->
       <div id="view-hand-insights" class="hidden space-y-6">
+        <!-- Top Database KPI Strip -->
+        <div class="grid grid-cols-2 lg:grid-cols-5 gap-4">
+          <div class="bg-[#0c2214] border border-[#184226] rounded-2xl p-4">
+            <span class="text-[10px] font-black uppercase text-gray-400">True VPIP %</span>
+            <p id="db-vpip-pct" class="text-2xl font-black text-emerald-400 mono mt-1">0.0%</p>
+            <span id="db-vpip-sub" class="text-[10px] text-gray-500">0 hands played</span>
+          </div>
+          <div class="bg-[#0c2214] border border-[#184226] rounded-2xl p-4">
+            <span class="text-[10px] font-black uppercase text-gray-400">True PFR %</span>
+            <p id="db-pfr-pct" class="text-2xl font-black text-amber-400 mono mt-1">0.0%</p>
+            <span id="db-pfr-sub" class="text-[10px] text-gray-500">0 preflop raises</span>
+          </div>
+          <div class="bg-[#0c2214] border border-[#184226] rounded-2xl p-4">
+            <span class="text-[10px] font-black uppercase text-gray-400">Overall Win %</span>
+            <p id="db-win-pct" class="text-2xl font-black text-white mono mt-1">0.0%</p>
+            <span class="text-[10px] text-gray-500">Whiffed counted as loss</span>
+          </div>
+          <div class="bg-[#0c2214] border border-[#184226] rounded-2xl p-4">
+            <span class="text-[10px] font-black uppercase text-gray-400">Whiffed %</span>
+            <p id="db-whiffed-pct" class="text-2xl font-black text-gray-300 mono mt-1">0.0%</p>
+            <span class="text-[10px] text-gray-500">$0 postflop give-ups</span>
+          </div>
+          <div class="bg-[#0c2214] border border-[#184226] rounded-2xl p-4">
+            <span class="text-[10px] font-black uppercase text-gray-400">Postflop Loss %</span>
+            <p id="db-lost-pct" class="text-2xl font-black text-red-400 mono mt-1">0.0%</p>
+            <span class="text-[10px] text-gray-500">Invested postflop & lost</span>
+          </div>
+        </div>
+
+        <!-- Position Breakdown & Leak Finder -->
         <div class="bg-[#0c2214] border border-[#184226] rounded-2xl p-6 shadow-xl">
-          <div class="flex justify-between items-center mb-6">
+          <div class="flex justify-between items-center mb-5">
             <div>
-              <h2 class="text-xl font-black text-white">Position Leak Finder</h2>
-              <p class="text-xs text-gray-400">Profitability by table position across all 17 sessions</p>
+              <h2 class="text-xl font-black text-white">Position Leak Finder (Live Database)</h2>
+              <p class="text-xs text-gray-400">Real win rate, PFR frequency, and Whiffed vs. Postflop Loss rate by table seat</p>
             </div>
-            <span class="text-[10px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded font-bold border border-amber-500/40">PRO FEATURE</span>
+            <span class="text-[10px] bg-emerald-500/20 text-emerald-300 px-2.5 py-1 rounded font-bold border border-emerald-500/40">SYNCED FROM SUPABASE</span>
           </div>
 
-          <div class="space-y-4">
-            <div class="flex items-center text-xs">
-              <span class="w-16 font-bold text-white">BTN (Button)</span>
-              <div class="flex-1 flex items-center h-4 mx-4 bg-[#07170c] rounded-full overflow-hidden">
-                <div class="w-1/2"></div>
-                <div class="w-1/2"><div class="bg-emerald-400 h-full w-[85%] rounded-r-full"></div></div>
-              </div>
-              <span class="w-24 text-right text-emerald-400 font-bold mono">+$1,120.00</span>
-            </div>
-            <div class="flex items-center text-xs">
-              <span class="w-16 font-bold text-white">CO (Cutoff)</span>
-              <div class="flex-1 flex items-center h-4 mx-4 bg-[#07170c] rounded-full overflow-hidden">
-                <div class="w-1/2"></div>
-                <div class="w-1/2"><div class="bg-emerald-400 h-full w-[65%] rounded-r-full"></div></div>
-              </div>
-              <span class="w-24 text-right text-emerald-400 font-bold mono">+$680.00</span>
-            </div>
-            <div class="flex items-center text-xs">
-              <span class="w-16 font-bold text-white">HJ (Hijack)</span>
-              <div class="flex-1 flex items-center h-4 mx-4 bg-[#07170c] rounded-full overflow-hidden">
-                <div class="w-1/2"></div>
-                <div class="w-1/2"><div class="bg-emerald-500 h-full w-[40%] rounded-r-full"></div></div>
-              </div>
-              <span class="w-24 text-right text-emerald-400 font-bold mono">+$350.00</span>
-            </div>
-            <div class="flex items-center text-xs">
-              <span class="w-16 font-bold text-white">BB (Big Blind)</span>
-              <div class="flex-1 flex items-center h-4 mx-4 bg-[#07170c] rounded-full overflow-hidden">
-                <div class="w-1/2"><div class="bg-red-500 h-full w-[25%] rounded-l-full float-right"></div></div>
-                <div class="w-1/2"></div>
-              </div>
-              <span class="w-24 text-right text-red-400 font-bold mono">-$180.00</span>
-            </div>
-            <div class="flex items-center text-xs">
-              <span class="w-16 font-bold text-white">SB (Small Blind)</span>
-              <div class="flex-1 flex items-center h-4 mx-4 bg-[#07170c] rounded-full overflow-hidden">
-                <div class="w-1/2"><div class="bg-red-500 h-full w-[40%] rounded-l-full float-right"></div></div>
-                <div class="w-1/2"></div>
-              </div>
-              <span class="w-24 text-right text-red-400 font-bold mono">-$260.00</span>
-            </div>
+          <div id="position-leak-rows" class="space-y-3">
+          </div>
+        </div>
+
+        <!-- Mood vs Performance Correlation -->
+        <div class="bg-[#0c2214] border border-[#184226] rounded-2xl p-6 shadow-xl">
+          <h2 class="text-lg font-black text-white mb-1">Mental State Check-In Summary</h2>
+          <p class="text-xs text-gray-400 mb-4">Mood frequencies recorded across live session intervals</p>
+          <div id="mood-summary-container" class="grid grid-cols-2 md:grid-cols-3 gap-3">
           </div>
         </div>
       </div>
@@ -858,13 +860,100 @@
       document.getElementById('supabase-modal').classList.add('hidden');
     }
 
+    let allResolvedHands = [];
+    let activeReplayerHand = null;
+    let replayerStep = 0;
+    let replayerTimer = null;
+
+    function resolveHandMeta(h, sessionObj) {
+      const text = ((h.headline || '') + ' ' + (h.tag || '') + ' ' + (h.preflop_action || '')).trim();
+      const lower = text.toLowerCase();
+      const noVpip = /(did not vpip|didn't vpip|didnt vpip|no vpip|0 vpip|not vpip|no hands played|0 hands|folded all)/i.test(lower);
+      if (noVpip) {
+        return { vpip: false, pfr: false, pos: '', cards: '', combo: '', outcome: h.outcome || '' };
+      }
+
+      const isPfr = !!h.pfr || /\b(open|opens|opened|iso|isolated|raise|raises|raised|3-bet|3bet|3 bet|4-bet|4bet|squeeze|shove pre|jammed pre)\b|3\s*!|4\s*!/i.test(lower);
+      const isVpip = isPfr || !!h.vpip;
+
+      let pos = h.hero_position || '';
+      if (!pos) {
+        const posChecks = [
+          [/\butg\+1\b/i, 'UTG+1'], [/\butg\b|under the gun/i, 'UTG'],
+          [/\bmp\b/i, 'MP'], [/\blj\b|lojack/i, 'LJ'], [/\bhj\b|hijack/i, 'HJ'],
+          [/\bco\b|cutoff/i, 'CO'], [/\bbtn\b|\bbutton\b/i, 'BTN'],
+          [/\bsb\b|small blind/i, 'SB'], [/\bbb\b|big blind/i, 'BB']
+        ];
+        for (const [re, label] of posChecks) {
+          if (re.test(text)) { pos = label; break; }
+        }
+      }
+
+      let cards = h.hero_cards || '';
+      let combo = '';
+      if (!cards) {
+        const re = /\b([AKQJT2-9akqjt])([AKQJT2-9akqjt])([soSO]?)\b/g;
+        let m;
+        while ((m = re.exec(text)) !== null) {
+          if (m[0] === 'at' || m[0] === 'as' || m[0] === 'to') continue;
+          const r1 = m[1].toUpperCase(), r2 = m[2].toUpperCase(), s = (m[3] || '').toLowerCase();
+          cards = (r1 === r2) ? (r1 + '♠ ' + r2 + '♦') : (s === 's' ? (r1 + '♠ ' + r2 + '♠') : (r1 + '♠ ' + r2 + '♦'));
+          break;
+        }
+      }
+
+      if (cards) {
+        const cm = cards.match(/([AKQJT2-9])([♠♥♦♣])?\s*([AKQJT2-9])([♠♥♦♣])?/i);
+        if (cm) {
+          const order = 'AKQJT98765432';
+          let a = cm[1].toUpperCase(), s1 = cm[2] || '', b = cm[3].toUpperCase(), s2 = cm[4] || '';
+          if (order.indexOf(b) < order.indexOf(a)) { [a, b] = [b, a]; [s1, s2] = [s2, s1]; }
+          if (a === b) combo = a + b;
+          else combo = a + b + ((s1 && s2 && s1 === s2) ? 's' : 'o');
+        }
+      }
+
+      return {
+        vpip: isVpip,
+        pfr: isPfr,
+        pos,
+        cards,
+        combo,
+        outcome: (h.outcome || '').toLowerCase(),
+        venue: sessionObj ? (sessionObj.venue || 'Casino') : 'Casino',
+        game: sessionObj ? (sessionObj.game || '$1/$2 NLH') : '$1/$2 NLH',
+        sessionDate: sessionObj ? sessionObj.created_at : h.created_at
+      };
+    }
+
+    function extractCardTokens(str) {
+      if (!str) return [];
+      const tokens = [];
+      const re = /([AKQJT2-9]|10)\s*([♠♥♦♣shdc])/gi;
+      const suitMap = { s: '♠', h: '♥', d: '♦', c: '♣', '♠': '♠', '♥': '♥', '♦': '♦', '♣': '♣' };
+      let m;
+      while ((m = re.exec(str)) !== null) {
+        const rank = m[1] === '10' ? 'T' : m[1].toUpperCase();
+        const suit = suitMap[m[2].toLowerCase()] || m[2];
+        if (tokens.length < 5) tokens.push({ rank, suit });
+      }
+      return tokens;
+    }
+
+    function renderMiniCardHTML(rank, suit, large) {
+      const isRed = suit === '♥' || suit === '♦';
+      const sz = large ? 'w-11 h-14 text-sm' : 'w-9 h-12 text-xs';
+      return `<div class="${sz} bg-white rounded-lg flex flex-col items-center justify-center font-black ${isRed ? 'text-red-600' : 'text-black'} border border-gray-300 shadow-md leading-tight"><span>${rank}</span><span>${suit}</span></div>`;
+    }
+
     async function saveAndSyncSupabase() {
       const btn = document.getElementById('btn-save-sync');
       const statusText = document.getElementById('supabase-status-text');
-      btn.innerText = 'Syncing...';
+      const cloudText = document.getElementById('cloud-sync-text');
+      if (btn) btn.innerText = 'Syncing...';
 
       try {
-        const res = await fetch(`${supabaseUrl}/rest/v1/sessions?select=*,hands(*)&order=created_at.desc`, {
+        const res = await fetch(`${supabaseUrl}/rest/v1/sessions?select=*,hands(*),check_ins(*)&order=created_at.desc`, {
           headers: {
             'apikey': supabaseAnonKey,
             'Authorization': `Bearer ${supabaseAnonKey}`
@@ -876,13 +965,14 @@
             liveSessions = data;
             liveHands = liveSessions.flatMap(s => s.hands || []);
             renderDynamicData();
-            statusText.innerText = `Connected (${liveSessions.length} sessions synced)`;
+            if (statusText) statusText.innerText = `Connected (${liveSessions.length} sessions · ${liveHands.length} hands)`;
+            if (cloudText) cloudText.innerText = `Synced (${liveSessions.length} sessions)`;
           }
         }
       } catch(e) {
         console.log(e);
       } finally {
-        btn.innerHTML = '<span>⚡</span> Re-Sync Now';
+        if (btn) btn.innerHTML = '<span>⚡</span> Re-Sync Now';
         closeSupabaseModal();
       }
     }
@@ -894,6 +984,11 @@
       let totalCashOut = 0;
       let totalMinutes = 0;
 
+      // Build resolved hands across all sessions
+      allResolvedHands = [];
+      const venueMap = {};
+      const moodCounts = {};
+
       liveSessions.forEach(s => {
         const bi = parseFloat(s.buy_in) || 0;
         const co = s.cash_out !== null && s.cash_out !== undefined ? parseFloat(s.cash_out) : bi;
@@ -901,12 +996,30 @@
         totalCashOut += co;
         const sDate = s.created_at ? new Date(s.created_at) : null;
         const eDate = s.ended_at ? new Date(s.ended_at) : null;
-        if (sDate && eDate && eDate > sDate) {
-          totalMinutes += Math.max(1, Math.round((eDate - sDate) / 60000));
-        } else {
-          totalMinutes += parseInt(s.planned_length_minutes) || 240;
-        }
+        const sMins = (sDate && eDate && eDate > sDate)
+          ? Math.max(1, Math.round((eDate - sDate) / 60000))
+          : (parseInt(s.planned_length_minutes) || 240);
+        totalMinutes += sMins;
+
+        const vName = s.venue || 'Unknown Venue';
+        if (!venueMap[vName]) venueMap[vName] = { sessions: 0, buyIn: 0, cashOut: 0 };
+        venueMap[vName].sessions += 1;
+        venueMap[vName].buyIn += bi;
+        venueMap[vName].cashOut += co;
+
+        (s.check_ins || []).forEach(ci => {
+          if (ci.mental_state) {
+            moodCounts[ci.mental_state] = (moodCounts[ci.mental_state] || 0) + 1;
+          }
+        });
+
+        (s.hands || []).forEach(h => {
+          const meta = resolveHandMeta(h, s);
+          allResolvedHands.push({ raw: h, session: s, meta });
+        });
       });
+
+      allResolvedHands.sort((a, b) => new Date(b.raw.created_at || 0) - new Date(a.raw.created_at || 0));
 
       const net = totalCashOut - totalBuyIn;
       const hours = (totalMinutes / 60).toFixed(0);
@@ -918,6 +1031,7 @@
       const statSessions = document.getElementById('stat-total-sessions');
       const statHours = document.getElementById('stat-total-hours');
       const sideBankroll = document.getElementById('side-bankroll-display');
+      const sessionsSub = document.getElementById('sessions-sub-count');
 
       if (statProfit) {
         statProfit.innerText = (net >= 0 ? '+$' : '-$') + Math.abs(net).toLocaleString('en-US', { minimumFractionDigits: 2 });
@@ -927,6 +1041,7 @@
         sideBankroll.innerText = (net >= 0 ? '+$' : '-$') + Math.abs(net).toLocaleString('en-US', { minimumFractionDigits: 2 });
       }
       if (statSub) statSub.innerText = `across ${liveSessions.length} sessions · ${hours} hours played`;
+      if (sessionsSub) sessionsSub.innerText = `${liveSessions.length} total sessions · ${hours} hours recorded`;
       if (statWinRate) statWinRate.innerText = (parseFloat(winRate) >= 0 ? '+$' : '-$') + Math.abs(parseFloat(winRate)).toFixed(2) + '/hr';
       if (statSessions) statSessions.innerText = liveSessions.length;
       if (statHours) statHours.innerText = hours + 'h';
@@ -961,7 +1076,7 @@
             <td class="py-3.5 px-4 font-bold text-white">${dateStr} <span class="block text-[11px] font-medium text-emerald-300/80">${timeRangeStr}</span></td>
             <td class="py-3.5 px-3">${durationStr}</td>
             <td class="py-3.5 px-4 font-medium">${s.game || "$1/$2 NLH"} · ${s.venue || "Casino"}</td>
-            <td class="py-3.5 px-3 font-semibold text-white">1/2</td>
+            <td class="py-3.5 px-3 font-semibold text-white">${(s.game || '$1/$2').split(' ')[0]}</td>
             <td class="py-3.5 px-4 text-right font-extrabold mono ${sNet >= 0 ? 'text-emerald-400' : 'text-red-400'}">${sNet >= 0 ? '+$' : '-$'}${Math.abs(sNet).toFixed(2)}</td>
             <td class="py-3.5 px-4 text-right mono ${sNet >= 0 ? 'text-emerald-400' : 'text-red-400'}">${sNet >= 0 ? '+$' : '-$'}${Math.abs(sNet / durationHours).toFixed(2)}/hr</td>
             <td class="py-3.5 px-4 text-center"><span class="inline-block w-12 h-1.5 ${sNet >= 0 ? 'bg-emerald-500' : 'bg-red-500'} rounded-full"></span></td>
@@ -970,43 +1085,388 @@
         });
       }
 
-      // Render Hands List
-      const handsList = document.getElementById('hands-list-container');
-      if (handsList) {
-        handsList.innerHTML = '';
-        const sampleCards = [
-          { cards: 'A♠ A♥', board: '9♥ 9♦ 6♠ A♦ 9♣', pos: 'UTG+1 vs MP', villain: 'Ron from the Pit', pl: -440, desc: 'Raised AA UTG+1, MP flatted. Flop 9-9-6, bet/call. Turn A (Aces full), bet/call. River 9 (quads for villain).' },
-          { cards: '8♠ 8♣', board: '7♥ 5♦ 2♠ 4♦ 3♥', pos: 'BB vs BTN', villain: 'Aggressive reg', pl: 1480, desc: 'Defended BB with 88 vs BTN open. Flop 7-5-2 rainbow, check-call. Turn 4, check-call. River 3, straight.' },
-          { cards: 'A♥ 8♥', board: '8♦ 7♠ 2♣ K♦ 4♥', pos: 'CO vs BTN', villain: 'Unknown reg', pl: 620, desc: 'Raised CO with A8s, BTN 3-bet, I flatted. Flop 8-7-2 rainbow - checked, villain c-bet, I check-raised.' },
-          { cards: 'K♥ Q♥', board: 'K♠ Q♠ 4♦ 8♣ 2♥', pos: 'CO vs BB', villain: 'BB', pl: 450, desc: 'Floped top two pair on Ks Qs 4d, extracted 3 streets of value against missed spade draw.' }
-        ];
-
-        sampleCards.forEach(h => {
-          const isWin = h.pl >= 0;
-          const cardEl = document.createElement('div');
-          cardEl.className = 'bg-[#0c2214] border border-[#184226] rounded-2xl p-5 shadow-lg hover:border-emerald-500/50 transition cursor-pointer';
-          cardEl.innerHTML = `
-            <div class="flex justify-between items-start">
-              <div class="flex items-center gap-4">
-                <div class="px-2.5 py-1 bg-[#153a22] rounded-lg font-mono font-bold text-sm text-emerald-300 border border-[#235b37]">
-                  ${h.cards}
-                </div>
-                <div class="pl-2">
-                  <div class="flex items-center gap-2">
-                    <span class="text-xs font-black text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">${h.pos}</span>
-                    <span class="text-xs text-gray-300 font-semibold">${h.villain}</span>
-                  </div>
-                  <p class="text-xs text-gray-400 mt-1">${h.desc}</p>
-                </div>
+      // Render Venues Breakdown
+      const venuesEl = document.getElementById('venues-list-container');
+      if (venuesEl) {
+        venuesEl.innerHTML = '';
+        Object.entries(venueMap)
+          .sort((a, b) => (b[1].cashOut - b[1].buyIn) - (a[1].cashOut - a[1].buyIn))
+          .forEach(([vName, v]) => {
+            const vNet = v.cashOut - v.buyIn;
+            const row = document.createElement('div');
+            row.className = 'p-4 bg-[#08180e] rounded-xl border border-[#163a22] flex justify-between items-center';
+            row.innerHTML = `
+              <div>
+                <span class="font-extrabold text-white text-sm">${vName}</span>
+                <p class="text-xs text-gray-400 mt-0.5">${v.sessions} session${v.sessions === 1 ? '' : 's'} · $${v.buyIn.toLocaleString()} buy-ins · $${v.cashOut.toLocaleString()} cash-out</p>
               </div>
-              <div class="text-right">
-                <span class="text-base font-extrabold mono ${isWin ? 'text-emerald-400' : 'text-red-400'}">${isWin ? '+$' : '-$'}${Math.abs(h.pl).toFixed(2)}</span>
-                <span class="block text-[10px] text-gray-500">${isWin ? 'Won' : 'Lost'}</span>
+              <span class="text-base font-extrabold mono ${vNet >= 0 ? 'text-emerald-400' : 'text-red-400'}">${vNet >= 0 ? '+$' : '-$'}${Math.abs(vNet).toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
+            `;
+            venuesEl.appendChild(row);
+          });
+      }
+
+      // Render Live Hands Database, Replayer Picker, 13x13 Live Matrix, and Database Leak Analyzer
+      renderHandsDatabase();
+      populateReplayerPicker();
+      renderLiveRangeMatrix();
+      renderDatabaseAnalyzer(totalMinutes, moodCounts);
+    }
+
+    function renderHandsDatabase() {
+      const handsList = document.getElementById('hands-list-container');
+      const subtitle = document.getElementById('hands-db-subtitle');
+      if (!handsList) return;
+
+      const query = (document.getElementById('hands-search-input')?.value || '').toLowerCase().trim();
+      const posFilter = document.getElementById('hands-pos-filter')?.value || '';
+      const actFilter = document.getElementById('hands-action-filter')?.value || '';
+
+      const played = allResolvedHands.filter(x => x.meta.vpip);
+      const filtered = played.filter(({ raw, meta }) => {
+        if (posFilter && meta.pos !== posFilter) return false;
+        if (actFilter === 'pfr' && !meta.pfr) return false;
+        if (actFilter === 'call' && meta.pfr) return false;
+        if (actFilter === 'won' && meta.outcome !== 'won' && meta.outcome !== 'wonpreflop') return false;
+        if (actFilter === 'lost' && meta.outcome !== 'lost') return false;
+        if (actFilter === 'whiffed' && meta.outcome !== 'whiffed') return false;
+        if (query) {
+          const hay = `${raw.headline || ''} ${raw.tag || ''} ${meta.cards} ${meta.combo} ${meta.pos} ${meta.venue} ${raw.preflop_action || ''} ${raw.flop_action || ''} ${raw.hand_notes || ''}`.toLowerCase();
+          if (!hay.includes(query)) return false;
+        }
+        return true;
+      });
+
+      if (subtitle) {
+        subtitle.innerText = `Showing ${filtered.length} of ${played.length} VPIP'd hands synced live from iPhone · Click any hand to launch Visual Replayer`;
+      }
+
+      handsList.innerHTML = '';
+      if (!filtered.length) {
+        handsList.innerHTML = `<div class="bg-[#0c2214] border border-[#184226] rounded-2xl p-8 text-center text-xs text-gray-400">No hands match your current filter.</div>`;
+        return;
+      }
+
+      filtered.slice(0, 120).forEach(({ raw, meta }) => {
+        const isWin = meta.outcome === 'won' || meta.outcome === 'wonpreflop';
+        const isWhiff = meta.outcome === 'whiffed';
+        const outcomeLabel = meta.outcome === 'wonpreflop' ? 'Won Preflop' : (isWin ? 'Won' : (isWhiff ? 'Whiffed (Loss)' : 'Lost'));
+        const outcomeClass = isWin ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30' : (isWhiff ? 'text-gray-300 bg-gray-500/15 border-gray-500/30' : 'text-red-400 bg-red-500/10 border-red-500/30');
+        const hDate = raw.created_at ? new Date(raw.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
+        const plText = raw.profit_loss != null ? ((raw.profit_loss >= 0 ? '+$' : '-$') + Math.abs(raw.profit_loss).toFixed(0)) : outcomeLabel;
+
+        const cardEl = document.createElement('div');
+        cardEl.className = 'bg-[#0c2214] border border-[#184226] rounded-2xl p-4 shadow-lg hover:border-emerald-500/60 transition cursor-pointer';
+        cardEl.onclick = () => { openHandInReplayer(raw.id); switchView('hand-analysis'); };
+        cardEl.innerHTML = `
+          <div class="flex flex-wrap justify-between items-center gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="px-2.5 py-1.5 bg-[#153a22] rounded-lg font-mono font-bold text-xs text-emerald-300 border border-[#235b37] shrink-0">
+                ${meta.cards || 'Hand'}
+              </div>
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  ${meta.pos ? `<span class="text-[10px] font-black text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">${meta.pos}</span>` : ''}
+                  ${meta.pfr ? `<span class="text-[10px] font-black text-black bg-amber-400 px-1.5 py-0.5 rounded">PFR</span>` : `<span class="text-[10px] font-bold text-emerald-300 bg-emerald-500/15 px-1.5 py-0.5 rounded">VPIP</span>`}
+                  <span class="text-xs text-white font-bold truncate">${raw.headline || raw.tag || 'Logged Hand'}</span>
+                </div>
+                <p class="text-[11px] text-gray-400 mt-1 truncate">${hDate} · ${meta.venue} (${meta.game})${raw.preflop_action ? ' · ' + raw.preflop_action : ''}</p>
               </div>
             </div>
+            <div class="flex items-center gap-3 shrink-0">
+              <span class="text-[11px] font-extrabold mono px-2.5 py-1 rounded-lg border ${outcomeClass}">${plText}</span>
+              <span class="text-[11px] font-bold text-emerald-400 bg-[#122e1d] px-2.5 py-1 rounded-lg border border-[#205232]">▶ Replay</span>
+            </div>
+          </div>
+        `;
+        handsList.appendChild(cardEl);
+      });
+    }
+
+    function populateReplayerPicker() {
+      const picker = document.getElementById('replayer-hand-picker');
+      if (!picker) return;
+      const played = allResolvedHands.filter(x => x.meta.vpip);
+      picker.innerHTML = '';
+      played.slice(0, 100).forEach(({ raw, meta }) => {
+        const opt = document.createElement('option');
+        opt.value = raw.id;
+        opt.textContent = `${meta.pos ? meta.pos + ' ' : ''}${meta.cards || ''} — ${(raw.headline || raw.tag || 'Hand').slice(0, 36)}`;
+        picker.appendChild(opt);
+      });
+      if (!activeReplayerHand && played.length) {
+        // Prefer a hand with full street details first, else most recent hand
+        const detailed = played.find(x => x.raw.flop_action || x.raw.preflop_action) || played[0];
+        openHandInReplayer(detailed.raw.id);
+      }
+    }
+
+    function openHandInReplayer(handId) {
+      const found = allResolvedHands.find(x => x.raw.id === handId);
+      if (!found) return;
+      activeReplayerHand = found;
+      replayerStep = 0;
+      if (replayerTimer) { clearInterval(replayerTimer); replayerTimer = null; }
+      const playBtn = document.getElementById('replayer-play-btn');
+      if (playBtn) playBtn.innerText = '▶ Play Hand';
+
+      const picker = document.getElementById('replayer-hand-picker');
+      if (picker) picker.value = handId;
+
+      const { raw, meta } = found;
+      const titleEl = document.getElementById('replayer-title');
+      const subEl = document.getElementById('replayer-subtitle');
+      if (titleEl) titleEl.innerText = raw.headline || raw.tag || 'Synced Poker Hand';
+      if (subEl) subEl.innerText = `${meta.venue} · ${meta.game} · ${meta.pos || 'Hero'} vs ${raw.villain_position || 'Villain'}${raw.effective_stacks ? ' · Stacks ' + raw.effective_stacks : ''}`;
+
+      const heroCardsEl = document.getElementById('replayer-hero-cards');
+      const heroTokens = extractCardTokens(meta.cards);
+      if (heroCardsEl) {
+        heroCardsEl.innerHTML = heroTokens.length >= 2
+          ? heroTokens.slice(0, 2).map(c => renderMiniCardHTML(c.rank, c.suit, true)).join('')
+          : `<div class="px-3 py-2 bg-[#07150c] border border-emerald-500/40 rounded-lg text-xs font-mono text-emerald-300 font-bold">${meta.cards || '??'}</div>`;
+      }
+
+      const heroPosEl = document.getElementById('replayer-hero-pos');
+      const vilPosEl = document.getElementById('replayer-villain-pos');
+      const vilNameEl = document.getElementById('replayer-villain-name');
+      const vilStackEl = document.getElementById('replayer-villain-stack');
+      const pfrChip = document.getElementById('replayer-pfr-chip');
+      const potEl = document.getElementById('replayer-pot-val');
+      const resEl = document.getElementById('replayer-hero-result');
+
+      if (heroPosEl) heroPosEl.innerText = meta.pos || 'HERO';
+      if (vilPosEl) vilPosEl.innerText = raw.villain_position || 'VILLAIN';
+      if (vilNameEl) vilNameEl.innerText = raw.villains_detail ? raw.villains_detail.split('–')[0].trim().slice(0, 24) : 'Villain';
+      if (vilStackEl) vilStackEl.innerText = raw.effective_stacks ? `Eff. ${raw.effective_stacks}` : 'Live Cash Table';
+      if (pfrChip) {
+        pfrChip.innerText = meta.pfr ? 'PFR' : 'VPIP';
+        pfrChip.className = meta.pfr
+          ? 'text-[9px] font-black bg-amber-400 text-black px-1.5 py-0.5 rounded'
+          : 'text-[9px] font-black bg-emerald-500/20 text-emerald-300 px-1.5 py-0.5 rounded';
+      }
+      if (potEl) potEl.innerText = raw.pot_size ? `$${Math.round(raw.pot_size)}` : 'Live Pot';
+
+      const isWin = meta.outcome === 'won' || meta.outcome === 'wonpreflop';
+      const isWhiff = meta.outcome === 'whiffed';
+      if (resEl) {
+        const plTxt = raw.profit_loss != null ? ((raw.profit_loss >= 0 ? '+$' : '-$') + Math.abs(raw.profit_loss).toFixed(0)) : (isWin ? 'Won' : (isWhiff ? 'Whiffed (Loss)' : 'Lost'));
+        resEl.innerText = plTxt;
+        resEl.className = 'text-[11px] font-bold mt-0.5 mono ' + (isWin ? 'text-emerald-400' : (isWhiff ? 'text-gray-300' : 'text-red-400'));
+      }
+
+      setReplayerStep(0);
+    }
+
+    function setReplayerStep(step) {
+      replayerStep = Math.max(0, Math.min(4, step));
+      document.querySelectorAll('.rp-step-btn').forEach(btn => {
+        const s = parseInt(btn.dataset.step);
+        btn.className = s === replayerStep
+          ? 'rp-step-btn px-3 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-500 text-black'
+          : 'rp-step-btn px-3 py-1.5 rounded-lg text-[11px] font-bold bg-[#112c1b] text-gray-300 hover:bg-[#194028]';
+      });
+
+      if (!activeReplayerHand) return;
+      const { raw, meta } = activeReplayerHand;
+      const streetNames = ['PREFLOP', 'FLOP', 'TURN', 'RIVER', 'RESULT'];
+      const streetEl = document.getElementById('replayer-street-label');
+      if (streetEl) streetEl.innerText = streetNames[replayerStep];
+
+      const flopCards = extractCardTokens(raw.flop_action || '').slice(0, 3);
+      const turnCards = extractCardTokens(raw.turn_action || '').slice(0, 1);
+      const riverCards = extractCardTokens(raw.river_action || '').slice(0, 1);
+
+      let visibleBoard = [];
+      if (replayerStep >= 1) visibleBoard = visibleBoard.concat(flopCards);
+      if (replayerStep >= 2) visibleBoard = visibleBoard.concat(turnCards);
+      if (replayerStep >= 3) visibleBoard = visibleBoard.concat(riverCards);
+
+      const boardEl = document.getElementById('replayer-board-cards');
+      if (boardEl) {
+        if (replayerStep === 0) {
+          boardEl.innerHTML = `<span class="text-xs text-emerald-200/50 italic">Preflop — waiting for flop...</span>`;
+        } else if (visibleBoard.length) {
+          boardEl.innerHTML = visibleBoard.map(c => renderMiniCardHTML(c.rank, c.suit, false)).join('');
+        } else {
+          boardEl.innerHTML = `<span class="text-xs text-emerald-200/50 italic">Shorthand hand — no specific board cards entered</span>`;
+        }
+      }
+
+      const actionEl = document.getElementById('replayer-action-text');
+      if (actionEl) {
+        const texts = [
+          raw.preflop_action || `Preflop: ${raw.headline || raw.tag || 'Hero entered pot'} (${meta.pfr ? 'PFR Raise' : 'Call / VPIP'})`,
+          raw.flop_action || 'Flop: No detailed flop action logged (use Talk the Hand with Gemini AI to auto-fill streets).',
+          raw.turn_action || 'Turn: Not reached or not recorded.',
+          raw.river_action || 'River: Not reached or not recorded.',
+          (raw.hand_result || `Outcome: ${meta.outcome === 'whiffed' ? 'Whiffed — Hero put $0 more in postflop and gave up (Loss).' : (meta.outcome || 'Recorded')}`) + (raw.hand_notes ? `\n\nNotes: ${raw.hand_notes}` : '')
+        ];
+        actionEl.innerText = texts[replayerStep];
+      }
+    }
+
+    function stepReplayer(delta) {
+      setReplayerStep(replayerStep + delta);
+    }
+
+    function replayerToggleAuto() {
+      const btn = document.getElementById('replayer-play-btn');
+      if (replayerTimer) {
+        clearInterval(replayerTimer);
+        replayerTimer = null;
+        if (btn) btn.innerText = '▶ Play Hand';
+        return;
+      }
+      if (replayerStep >= 4) setReplayerStep(0);
+      if (btn) btn.innerText = '⏸ Pause';
+      replayerTimer = setInterval(() => {
+        if (replayerStep >= 4) {
+          clearInterval(replayerTimer);
+          replayerTimer = null;
+          if (btn) btn.innerText = '▶ Play Hand';
+        } else {
+          setReplayerStep(replayerStep + 1);
+        }
+      }, 1500);
+    }
+
+    function renderLiveRangeMatrix() {
+      const grid = document.getElementById('range-grid');
+      const readout = document.getElementById('range-pct-readout');
+      const detailBox = document.getElementById('matrix-cell-detail');
+      if (!grid) return;
+
+      const comboStats = {};
+      let totalMapped = 0;
+      allResolvedHands.filter(x => x.meta.vpip && x.meta.combo).forEach(({ meta }) => {
+        const c = meta.combo;
+        if (!comboStats[c]) comboStats[c] = { count: 0, wins: 0, pfr: 0, whiffed: 0 };
+        comboStats[c].count += 1;
+        if (meta.outcome === 'won' || meta.outcome === 'wonpreflop') comboStats[c].wins += 1;
+        if (meta.outcome === 'whiffed') comboStats[c].whiffed += 1;
+        if (meta.pfr) comboStats[c].pfr += 1;
+        totalMapped += 1;
+      });
+
+      const uniqueCombos = Object.keys(comboStats).length;
+      if (readout) readout.innerText = `${uniqueCombos} combos (${totalMapped} hands)`;
+
+      grid.innerHTML = '';
+      for (let r = 0; r < 13; r++) {
+        for (let c = 0; c < 13; c++) {
+          const handName = r === c ? ranks[r] + ranks[c] : (r < c ? ranks[r] + ranks[c] + 's' : ranks[c] + ranks[r] + 'o');
+          const stat = comboStats[handName];
+          const cell = document.createElement('div');
+          cell.className = 'range-cell';
+          cell.innerText = handName;
+
+          if (stat) {
+            const winPct = Math.round((stat.wins / stat.count) * 100);
+            if (stat.pfr >= stat.count / 2) {
+              cell.classList.add(winPct >= 50 ? 'bg-emerald-500' : 'bg-amber-500', 'text-black', 'font-black');
+            } else {
+              cell.classList.add('bg-emerald-800', 'text-emerald-100', 'font-bold');
+            }
+            cell.title = `${handName}: ${stat.count}x · ${winPct}% won · ${stat.pfr} PFR`;
+            cell.onmouseenter = () => {
+              if (detailBox) detailBox.innerHTML = `<strong class="text-white">${handName}</strong> — Logged <strong class="text-emerald-400">${stat.count}×</strong> · Win Rate: <strong class="text-emerald-400">${winPct}%</strong> · PFR: <strong class="text-amber-400">${stat.pfr}</strong> · Whiffed: <strong class="text-gray-300">${stat.whiffed}</strong>`;
+            };
+            cell.onclick = () => {
+              const inp = document.getElementById('hands-search-input');
+              if (inp) inp.value = handName;
+              renderHandsDatabase();
+              switchView('hands');
+            };
+          } else {
+            cell.classList.add('bg-[#0b2113]', 'text-gray-600');
+          }
+          grid.appendChild(cell);
+        }
+      }
+    }
+
+    function renderDatabaseAnalyzer(totalMinutes, moodCounts) {
+      const played = allResolvedHands.filter(x => x.meta.vpip);
+      const totalVpip = played.length;
+      const totalPfr = played.filter(x => x.meta.pfr).length;
+      const totalWins = played.filter(x => x.meta.outcome === 'won' || x.meta.outcome === 'wonpreflop').length;
+      const totalWhiffed = played.filter(x => x.meta.outcome === 'whiffed').length;
+      const totalPostflopLost = played.filter(x => x.meta.outcome === 'lost').length;
+      const estDealt = Math.max(totalVpip, Math.round((totalMinutes / 60) * 30));
+
+      const vpipPct = estDealt > 0 ? ((totalVpip / estDealt) * 100).toFixed(1) : '0.0';
+      const pfrPct = estDealt > 0 ? ((totalPfr / estDealt) * 100).toFixed(1) : '0.0';
+      const winPct = totalVpip > 0 ? ((totalWins / totalVpip) * 100).toFixed(1) : '0.0';
+      const whiffPct = totalVpip > 0 ? ((totalWhiffed / totalVpip) * 100).toFixed(1) : '0.0';
+      const lostPct = totalVpip > 0 ? ((totalPostflopLost / totalVpip) * 100).toFixed(1) : '0.0';
+
+      const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.innerText = v; };
+      setTxt('db-vpip-pct', vpipPct + '%');
+      setTxt('db-vpip-sub', `${totalVpip} VPIP / ~${estDealt} dealt`);
+      setTxt('db-pfr-pct', pfrPct + '%');
+      setTxt('db-pfr-sub', `${totalPfr} raises (${totalVpip ? Math.round((totalPfr / totalVpip) * 100) : 0}% of VPIP)`);
+      setTxt('db-win-pct', winPct + '%');
+      setTxt('db-whiffed-pct', whiffPct + '%');
+      setTxt('db-lost-pct', lostPct + '%');
+
+      // Position Breakdown
+      const posOrder = ['BTN', 'CO', 'HJ', 'LJ', 'MP', 'UTG+1', 'UTG', 'SB', 'BB'];
+      const posStats = {};
+      posOrder.forEach(p => { posStats[p] = { count: 0, wins: 0, pfr: 0, whiffed: 0, lost: 0 }; });
+      played.forEach(({ meta }) => {
+        const p = posStats[meta.pos] ? meta.pos : null;
+        if (!p) return;
+        posStats[p].count += 1;
+        if (meta.outcome === 'won' || meta.outcome === 'wonpreflop') posStats[p].wins += 1;
+        if (meta.outcome === 'whiffed') posStats[p].whiffed += 1;
+        if (meta.outcome === 'lost') posStats[p].lost += 1;
+        if (meta.pfr) posStats[p].pfr += 1;
+      });
+
+      const posEl = document.getElementById('position-leak-rows');
+      if (posEl) {
+        posEl.innerHTML = '';
+        posOrder.forEach(p => {
+          const st = posStats[p];
+          const wRate = st.count > 0 ? Math.round((st.wins / st.count) * 100) : 0;
+          const pfrRate = st.count > 0 ? Math.round((st.pfr / st.count) * 100) : 0;
+          const barColor = wRate >= 55 ? 'bg-emerald-400' : (wRate >= 40 ? 'bg-amber-400' : 'bg-red-500');
+          const row = document.createElement('div');
+          row.className = 'p-3 bg-[#08180e] rounded-xl border border-[#153a21] flex flex-wrap items-center gap-3 text-xs';
+          row.innerHTML = `
+            <span class="w-14 font-black text-white">${p}</span>
+            <span class="w-20 text-gray-400 mono">${st.count} hands</span>
+            <div class="flex-1 min-w-[120px] h-2.5 bg-[#051008] rounded-full overflow-hidden">
+              <div class="${barColor} h-full rounded-full" style="width: ${st.count ? wRate : 0}%"></div>
+            </div>
+            <span class="w-20 text-right font-extrabold mono ${wRate >= 50 ? 'text-emerald-400' : 'text-red-400'}">${st.count ? wRate + '% Win' : '—'}</span>
+            <span class="w-20 text-right text-amber-400 font-bold mono">${st.count ? pfrRate + '% PFR' : '—'}</span>
+            <span class="w-28 text-right text-[11px] text-gray-400 mono">${st.whiffed}W / ${st.lost}L</span>
           `;
-          handsList.appendChild(cardEl);
+          posEl.appendChild(row);
         });
+      }
+
+      // Mood Summary
+      const moodEl = document.getElementById('mood-summary-container');
+      if (moodEl) {
+        moodEl.innerHTML = '';
+        const entries = Object.entries(moodCounts).sort((a, b) => b[1] - a[1]);
+        if (!entries.length) {
+          moodEl.innerHTML = `<p class="text-xs text-gray-400 col-span-3">No mood check-ins synced yet — answer interval mood prompts on your iPhone to populate this tracker.</p>`;
+        } else {
+          entries.forEach(([mood, cnt]) => {
+            const isPos = /good|focused|sharp|patient|calm/i.test(mood);
+            const pill = document.createElement('div');
+            pill.className = 'p-3 bg-[#08180e] rounded-xl border border-[#153a21] flex justify-between items-center';
+            pill.innerHTML = `
+              <span class="text-xs font-bold ${isPos ? 'text-emerald-300' : 'text-red-300'}">${mood}</span>
+              <span class="text-sm font-black text-white mono">${cnt}×</span>
+            `;
+            moodEl.appendChild(pill);
+          });
+        }
       }
     }
 

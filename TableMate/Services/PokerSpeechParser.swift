@@ -295,8 +295,10 @@ public final class PokerSpeechParser: ObservableObject {
            - Set "vpip": true and "pfr": false if Hero calls, flats, limps, or defends preflop without raising.
            - Set "vpip": false and "pfr": false if Hero checked their Big Blind option for free or folded preflop.
         5. "outcome" must be strictly one of: "won", "lost", "whiffed", "wonPreflop".
+           - "whiffed" means Hero entered the pot preflop, missed the flop, put $0 additional money in postflop, and gave up (technically a loss of the preflop investment, so profitLoss should be negative preflop amount if known).
+           - "lost" means Hero put additional money in postflop and lost.
         6. Format each street cleanly ("PREFLOP", "FLOP", "TURN", "RIVER") with dollar signs for bets/raises. Leave unreached streets empty or "Not reached".
-        7. Estimate potSize and profitLoss (positive for won, negative for lost) accurately from the described bets if not explicitly stated.\(extraRules)
+        7. Estimate potSize and profitLoss (positive for won, negative for lost/whiffed) accurately from the described bets if not explicitly stated.\(extraRules)
 
         Return ONLY valid JSON matching this exact schema (no markdown fences):
         {

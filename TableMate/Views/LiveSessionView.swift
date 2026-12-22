@@ -33,6 +33,9 @@ public struct LiveSessionView: View {
     @State private var timerSubscription: Cancellable?
     @State private var chatDraftText: String = ""
     @State private var pendingHandMessage: PendingHandMessage? = nil
+    @State private var pendingHandQueue: [PendingHandMessage] = []
+    @State private var pendingBatchTotal: Int = 0
+    @State private var pendingBatchIndex: Int = 0
     @State private var pendingIntervalCheckInNumber: Int? = nil
     @State private var chatStatusEntries: [ChatStatusEntry] = []
     @State private var lastAutoPromptedInterval: Int = 0
@@ -474,7 +477,7 @@ public struct LiveSessionView: View {
                     }
                     .onChange(of: session.hands.count) { _, _ in
                         withAnimation {
-                            proxy.scrollTo("latest_checkin_prompt", anchor: .bottom)
+                            proxy.scrollTo(pendingHandMessage != nil ? "pending_bot_bubble" : "latest_checkin_prompt", anchor: .bottom)
                         }
                     }
                     .onChange(of: chatStatusEntries.count) { _, _ in
@@ -482,7 +485,7 @@ public struct LiveSessionView: View {
                             proxy.scrollTo(pendingIntervalCheckInNumber != nil ? "pending_checkin_bubble" : "latest_checkin_prompt", anchor: .bottom)
                         }
                     }
-                    .onChange(of: pendingHandMessage?.tag) { _, _ in
+                    .onChange(of: pendingHandMessage?.id) { _, _ in
                         withAnimation {
                             proxy.scrollTo("pending_bot_bubble", anchor: .bottom)
                         }
@@ -603,6 +606,24 @@ public struct LiveSessionView: View {
     private func iMessageQuestionBubble(pending: PendingHandMessage) -> some View {
         HStack(alignment: .bottom, spacing: 6) {
             VStack(alignment: .leading, spacing: 10) {
+                if pendingBatchTotal > 1 {
+                    HStack(spacing: 6) {
+                        Text("HAND \(pendingBatchIndex) OF \(pendingBatchTotal)")
+                            .font(.system(size: 10, weight: .black))
+                            .foregroundColor(PokerTheme.iMessageBlue)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
+                            .background(PokerTheme.iMessageBlue.opacity(0.18))
+                            .cornerRadius(6)
+
+                        if !pendingHandQueue.isEmpty {
+                            Text("(\(pendingHandQueue.count) more queued)")
+                                .font(.system(size: 11))
+                                .foregroundColor(Color(white: 0.6))
+                        }
+                    }
+                }
+
                 Text("Outcome for \(pending.tag)?")
                     .font(.system(size: 15, weight: .bold))
                     .foregroundColor(.white)
@@ -611,8 +632,20 @@ public struct LiveSessionView: View {
                 VStack(spacing: 6) {
                     outcomeCheckboxRow(title: "Won", outcome: .won, pending: pending)
                     outcomeCheckboxRow(title: "Lost", outcome: .lost, pending: pending)
-                    outcomeCheckboxRow(title: "Whiffed", outcome: .whiffed, pending: pending)
+                    outcomeCheckboxRow(title: "Whiffed (gave up postflop)", outcome: .whiffed, pending: pending)
                     outcomeCheckboxRow(title: "Won preflop", outcome: .wonPreflop, pending: pending)
+                }
+
+                if pendingBatchTotal > 1 {
+                    Button(action: {
+                        advancePendingHandQueue()
+                    }) {
+                        Text("Skip this line")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(Color(white: 0.55))
+                            .padding(.top, 2)
+                    }
+                    .buttonStyle(.plain)
                 }
             }
             .padding(14)
@@ -629,8 +662,8 @@ public struct LiveSessionView: View {
             var updated = pending
             updated.selectedOutcome = outcome
             self.pendingHandMessage = updated
-            // Instantly finalize hand: save outcome and tag, NO mental state!
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+            // Instantly finalize hand: save outcome and tag, then advance to next queued hand!
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
                 self.finalizeConversationalHand(outcome: outcome)
             }
         }) {
@@ -648,6 +681,20 @@ public struct LiveSessionView: View {
             .padding(.vertical, 3)
         }
         .buttonStyle(.plain)
+    }
+
+    private func advancePendingHandQueue() {
+        if !pendingHandQueue.isEmpty {
+            self.pendingHandMessage = pendingHandQueue.removeFirst()
+            self.pendingBatchIndex += 1
+        } else {
+            self.pendingHandMessage = nil
+            self.pendingBatchTotal = 0
+            self.pendingBatchIndex = 0
+            Task {
+                await SupabaseSyncManager.shared.syncSession(session)
+            }
+        }
     }
 
     private func finalizeConversationalHand(outcome: HandOutcome) {
@@ -674,10 +721,7 @@ public struct LiveSessionView: View {
         session.hands.append(hand)
         try? modelContext.save()
 
-        self.pendingHandMessage = nil
-        Task {
-            await SupabaseSyncManager.shared.syncSession(session)
-        }
+        advancePendingHandQueue()
     }
 
     // Interval Check-in Bubble (Mental state question at the scheduled interval)
@@ -762,90 +806,127 @@ public struct LiveSessionView: View {
         }
     }
 
-    // Authentic iMessage text field without floating preset buttons
+    // Authentic multi-line iMessage text field (Return inserts a newline so you can enter multiple hands before tapping Send)
     private var iMessageBottomBar: some View {
-        HStack(spacing: 10) {
-            Menu {
-                Button("Pause Break") { togglePauseResume() }
-                Button("End Session & Cash Out") { showingEndSessionSheet = true }
-                Button("View Full Stats") { showingEndSessionSheet = true }
-            } label: {
-                Image(systemName: "plus.circle.fill")
-                    .font(.system(size: 26))
-                    .foregroundColor(Color(white: 0.45))
-            }
+        let draftLines = chatDraftText
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
 
-            HStack {
-                TextField("iMessage", text: $chatDraftText)
-                    .font(.system(size: 15))
-                    .foregroundColor(.white)
-                    .onSubmit {
-                        handleChatSubmit()
-                    }
-
-                Button(action: {
-                    handleChatSubmit()
-                }) {
-                    Image(systemName: "arrow.up.circle.fill")
-                        .font(.system(size: 26))
-                        .foregroundColor(chatDraftText.trimmingCharacters(in: .whitespaces).isEmpty ? Color(white: 0.28) : PokerTheme.iMessageBlue)
+        return VStack(spacing: 4) {
+            if draftLines.count > 1 {
+                HStack {
+                    Text("\(draftLines.count) hands ready — tap ↑ Send to log outcomes one by one")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(PokerTheme.iMessageBlue)
+                    Spacer()
                 }
-                .disabled(chatDraftText.trimmingCharacters(in: .whitespaces).isEmpty)
+                .padding(.horizontal, 16)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-            .background(Color(white: 0.12))
-            .cornerRadius(20)
-            .overlay(
-                RoundedRectangle(cornerRadius: 20)
-                    .stroke(Color(white: 0.22), lineWidth: 1)
-            )
+
+            HStack(alignment: .bottom, spacing: 10) {
+                Menu {
+                    Button("Pause Break") { togglePauseResume() }
+                    Button("End Session & Cash Out") { showingEndSessionSheet = true }
+                    Button("View Full Stats") { showingEndSessionSheet = true }
+                } label: {
+                    Image(systemName: "plus.circle.fill")
+                        .font(.system(size: 26))
+                        .foregroundColor(Color(white: 0.45))
+                        .padding(.bottom, 4)
+                }
+
+                HStack(alignment: .bottom, spacing: 8) {
+                    TextField("iMessage (Return = next hand)", text: $chatDraftText, axis: .vertical)
+                        .font(.system(size: 15))
+                        .foregroundColor(.white)
+                        .lineLimit(1...8)
+                        .padding(.vertical, 3)
+
+                    Button(action: {
+                        handleChatSubmit()
+                    }) {
+                        Image(systemName: "arrow.up.circle.fill")
+                            .font(.system(size: 26))
+                            .foregroundColor(draftLines.isEmpty ? Color(white: 0.28) : PokerTheme.iMessageBlue)
+                    }
+                    .disabled(draftLines.isEmpty)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(Color(white: 0.12))
+                .cornerRadius(20)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 20)
+                        .stroke(Color(white: 0.22), lineWidth: 1)
+                )
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
         .background(Color(white: 0.08))
     }
 
     private func handleChatSubmit() {
-        let text = chatDraftText.trimmingCharacters(in: .whitespaces)
-        guard !text.isEmpty else { return }
+        let lines = chatDraftText
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        guard !lines.isEmpty else { return }
         chatDraftText = ""
 
-        let lower = text.lowercased()
-        if lower == "pause" || lower == "break" {
-            togglePauseResume()
-            return
-        } else if lower == "resume" || lower == "play" {
-            if session.status == .paused { togglePauseResume() }
-            return
-        } else if lower == "end" || lower == "cashout" || lower == "done" {
-            showingEndSessionSheet = true
-            return
-        } else if lower == "checkin" || lower == "check in" || lower == "check-in" || lower == "mental" {
-            self.pendingIntervalCheckInNumber = session.completedCheckInsCount + 1
-            return
-        } else if PokerSpeechParser.isNoHandsResponse(text) {
-            if let dueNum = pendingIntervalCheckInNumber ?? dueCheckInNumber {
-                self.pendingIntervalCheckInNumber = dueNum
-                chatStatusEntries.append(
-                    ChatStatusEntry(
-                        userText: text,
-                        botReply: "✓ Recorded 0 hands VPIP'd this interval. Tap your mood below to complete Check-in #\(dueNum)."
+        // Single-line command or zero-hand shortcut
+        if lines.count == 1 {
+            let text = lines[0]
+            let lower = text.lowercased()
+            if lower == "pause" || lower == "break" {
+                togglePauseResume()
+                return
+            } else if lower == "resume" || lower == "play" {
+                if session.status == .paused { togglePauseResume() }
+                return
+            } else if lower == "end" || lower == "cashout" || lower == "done" {
+                showingEndSessionSheet = true
+                return
+            } else if lower == "checkin" || lower == "check in" || lower == "check-in" || lower == "mental" {
+                self.pendingIntervalCheckInNumber = session.completedCheckInsCount + 1
+                return
+            } else if PokerSpeechParser.isNoHandsResponse(text) {
+                if let dueNum = pendingIntervalCheckInNumber ?? dueCheckInNumber {
+                    self.pendingIntervalCheckInNumber = dueNum
+                    chatStatusEntries.append(
+                        ChatStatusEntry(
+                            userText: text,
+                            botReply: "✓ Recorded 0 hands VPIP'd this interval. Tap your mood below to complete Check-in #\(dueNum)."
+                        )
                     )
-                )
-            } else {
-                chatStatusEntries.append(
-                    ChatStatusEntry(
-                        userText: text,
-                        botReply: "✓ Logged 0 hands VPIP'd this interval (card dead / folded all). VPIP % stays accurate."
+                } else {
+                    chatStatusEntries.append(
+                        ChatStatusEntry(
+                            userText: text,
+                            botReply: "✓ Logged 0 hands VPIP'd this interval (card dead / folded all). VPIP % stays accurate."
+                        )
                     )
-                )
+                }
+                return
             }
-            return
         }
 
-        // Start interactive conversational question for this hand (outcome only)
-        self.pendingHandMessage = PendingHandMessage(tag: text, selectedOutcome: nil)
+        // Queue one or more hand lines so outcomes are asked sequentially after Send
+        let handLines = lines.filter { !PokerSpeechParser.isNoHandsResponse($0) }
+        guard !handLines.isEmpty else { return }
+
+        let newPending = handLines.map { PendingHandMessage(tag: $0, selectedOutcome: nil) }
+
+        if self.pendingHandMessage == nil {
+            self.pendingBatchTotal = newPending.count
+            self.pendingBatchIndex = 1
+            self.pendingHandMessage = newPending[0]
+            self.pendingHandQueue = Array(newPending.dropFirst())
+        } else {
+            self.pendingBatchTotal += newPending.count
+            self.pendingHandQueue.append(contentsOf: newPending)
+        }
     }
 
     // MARK: - THEME 3: STEALTH APPLE NOTES VIEW
