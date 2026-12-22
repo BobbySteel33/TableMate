@@ -370,28 +370,6 @@ public struct AppSettingsSheetView: View {
                     .font(.system(size: 11))
                     .foregroundColor(PokerTheme.textMuted)
             }
-
-            if let hubURL = URL(string: "https://bobbysteel33.github.io/TableMate/") {
-                Button(action: {
-                    openURL(hubURL)
-                }) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "play.rectangle.fill")
-                            .font(.system(size: 13, weight: .bold))
-                        Text("Open Web Hub (Replayer & Database Analyzer)")
-                            .font(.system(size: 12, weight: .bold))
-                        Spacer()
-                        Image(systemName: "arrow.up.right")
-                            .font(.system(size: 11, weight: .bold))
-                    }
-                    .foregroundColor(PokerTheme.winGold)
-                    .padding(11)
-                    .background(PokerTheme.subCardBackground)
-                    .cornerRadius(10)
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(PokerTheme.winGold.opacity(0.4), lineWidth: 1))
-                }
-                .buttonStyle(.plain)
-            }
         }
         .pokerCard(padding: 16, cornerRadius: 16)
     }

@@ -3,7 +3,6 @@ import SwiftData
 
 public struct HomeView: View {
     @Environment(\.modelContext) private var modelContext
-    @Environment(\.openURL) private var openURL
     @Query(sort: \Session.createdAt, order: .reverse) private var sessions: [Session]
 
     @State private var showingNewSessionSheet = false
@@ -85,11 +84,8 @@ public struct HomeView: View {
                         // Running Totals Overview Card
                         runningTotalsCard
 
-                        // Start New Session & Web Replayer/Analyzer Hub Buttons
-                        VStack(spacing: 10) {
-                            newSessionButton
-                            webHubButton
-                        }
+                        // Start New Session Button
+                        newSessionButton
 
                         // Recent / Past Sessions Section
                         sessionsListSection
@@ -375,44 +371,6 @@ public struct HomeView: View {
             .cornerRadius(16)
             .shadow(color: PokerTheme.primaryGreen.opacity(0.3), radius: 8, x: 0, y: 4)
         }
-    }
-
-    // MARK: - Replayer & Database Analyzer Web Hub Button
-    private var webHubButton: some View {
-        Button(action: {
-            if let url = URL(string: "https://bobbysteel33.github.io/TableMate/") {
-                openURL(url)
-            }
-        }) {
-            HStack(spacing: 10) {
-                Image(systemName: "play.rectangle.fill")
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundColor(PokerTheme.winGold)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("REPLAYER & DATABASE ANALYZER")
-                        .font(.system(size: 13, weight: .heavy))
-                        .foregroundColor(PokerTheme.textPrimary)
-                        .tracking(0.3)
-                    Text("Open Web Hub • Hand Replayer, 13×13 Matrix & Leaks")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(PokerTheme.textSecondary)
-                }
-                Spacer()
-                Image(systemName: "arrow.up.right.circle.fill")
-                    .font(.system(size: 20))
-                    .foregroundColor(PokerTheme.winGold)
-            }
-            .padding(.horizontal, 16)
-            .frame(maxWidth: .infinity)
-            .frame(height: 54)
-            .background(PokerTheme.cardBackground)
-            .cornerRadius(16)
-            .overlay(
-                RoundedRectangle(cornerRadius: 16)
-                    .stroke(PokerTheme.winGold.opacity(0.45), lineWidth: 1.2)
-            )
-        }
-        .buttonStyle(.plain)
     }
 
     // MARK: - Sessions List Section
