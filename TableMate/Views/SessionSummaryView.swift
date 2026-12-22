@@ -14,6 +14,8 @@ public struct SessionSummaryView: View {
     @State private var showingStartNewSessionSheet = false
     @State private var showingHandsDetailSheet = false
     @State private var showingPaceAdjustSheet = false
+    @State private var cashOutSavedFeedback = false
+    @FocusState private var isCashOutFocused: Bool
 
     // Historical running totals across all completed sessions
     private var allCompletedSessions: [Session] {
@@ -78,8 +80,19 @@ public struct SessionSummaryView: View {
                 .padding(.top, 12)
                 .padding(.bottom, 36)
             }
+            .scrollDismissesKeyboard(.interactively)
         }
         .navigationBarHidden(true)
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") {
+                    commitCashOutUpdate()
+                }
+                .fontWeight(.bold)
+                .foregroundColor(PokerTheme.primaryGreen)
+            }
+        }
         .sheet(isPresented: $showingHandsDetailSheet) {
             SessionHandsDetailView(session: session)
         }
@@ -193,6 +206,7 @@ public struct SessionSummaryView: View {
 
                 TextField("0", text: $cashOutText)
                     .keyboardType(.numberPad)
+                    .focused($isCashOutFocused)
                     .font(.system(size: 26, weight: .heavy))
                     .foregroundColor(PokerTheme.textPrimary)
                     .onChange(of: cashOutText) { _, newValue in
@@ -204,27 +218,44 @@ public struct SessionSummaryView: View {
 
                 Spacer()
 
-                Button("Update") {
-                    if let val = Double(cashOutText) {
-                        session.cashOut = val
-                        try? modelContext.save()
-                        Task {
-                            await SupabaseSyncManager.shared.syncSession(session)
+                Button(action: {
+                    commitCashOutUpdate()
+                }) {
+                    HStack(spacing: 4) {
+                        if cashOutSavedFeedback {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 11, weight: .bold))
                         }
+                        Text(cashOutSavedFeedback ? "Saved" : "Update")
                     }
+                    .font(.system(size: 13, weight: .bold))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(cashOutSavedFeedback ? PokerTheme.primaryGreen : PokerTheme.cardBackground)
+                    .foregroundColor(cashOutSavedFeedback ? .black : PokerTheme.primaryGreen)
+                    .cornerRadius(8)
                 }
-                .font(.system(size: 13, weight: .bold))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(PokerTheme.subCardBackground)
-                .foregroundColor(PokerTheme.primaryGreen)
-                .cornerRadius(8)
             }
             .padding(12)
             .background(PokerTheme.subCardBackground)
             .cornerRadius(12)
         }
         .pokerCard(padding: 14, cornerRadius: 16)
+    }
+
+    private func commitCashOutUpdate() {
+        isCashOutFocused = false
+        if let val = Double(cashOutText) {
+            session.cashOut = val
+            try? modelContext.save()
+            Task {
+                await SupabaseSyncManager.shared.syncSession(session)
+            }
+        }
+        cashOutSavedFeedback = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
+            cashOutSavedFeedback = false
+        }
     }
 
     // MARK: - This Session Card (Matching Mockup 4)
