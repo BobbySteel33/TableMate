@@ -10,6 +10,7 @@ public final class NotificationManager: NSObject, ObservableObject, UNUserNotifi
     @Published public var authorizationStatus: UNAuthorizationStatus = .notDetermined
     @Published public var pendingCheckInIdToOpen: UUID?
     @Published public var pendingCheckInNumberToOpen: Int?
+    @Published public var pendingBreakCheckInToOpen: Bool = false
     @Published public var showSettingsPrompt: Bool = false
 
     nonisolated public static let checkInActionIdentifier = "TABLE_MATE_CHECK_IN_ACTION"
@@ -17,6 +18,7 @@ public final class NotificationManager: NSObject, ObservableObject, UNUserNotifi
     nonisolated public static let notificationSessionIdKey = "sessionId"
     nonisolated public static let notificationCheckInNumberKey = "checkInNumber"
     nonisolated public static let notificationCheckInIdKey = "checkInId"
+    nonisolated public static let notificationIsBreakReminderKey = "isBreakReminder"
 
     override private init() {
         super.init()
@@ -109,6 +111,36 @@ public final class NotificationManager: NSObject, ObservableObject, UNUserNotifi
         cancelAllSessionNotifications()
     }
 
+    /// Schedule a one-shot check-in notification when a timed break expires (asks before restarting clock)
+    public func scheduleBreakCheckIn(session: Session, durationMinutes: Int) {
+        cancelAllSessionNotifications()
+        let clampedMinutes = max(1, min(durationMinutes, 240))
+        let delaySeconds = TimeInterval(clampedMinutes * 60)
+
+        let content = UNMutableNotificationContent()
+        content.title = "Break Over? Restart Session Clock"
+        content.body = "Your \(clampedMinutes)-minute break at \(session.venue) is up. Tap to check in before restarting the clock."
+        content.sound = UNNotificationSound.default
+        content.interruptionLevel = .timeSensitive
+        content.userInfo = [
+            Self.notificationSessionIdKey: session.id.uuidString,
+            Self.notificationIsBreakReminderKey: true
+        ]
+
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: delaySeconds, repeats: false)
+        let request = UNNotificationRequest(
+            identifier: "table_mate_break_reminder_\(session.id.uuidString)",
+            content: content,
+            trigger: trigger
+        )
+
+        UNUserNotificationCenter.current().add(request) { error in
+            if let error = error {
+                print("Error scheduling break reminder notification: \(error)")
+            }
+        }
+    }
+
     /// On Resume: Reschedule remaining prompts restarting the clock from now
     public func resumeSession(session: Session, completedCheckInsCount: Int) {
         cancelAllSessionNotifications()
@@ -168,11 +200,16 @@ public final class NotificationManager: NSObject, ObservableObject, UNUserNotifi
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
         let userInfo = notification.request.content.userInfo
+        let isBreakReminder = userInfo[Self.notificationIsBreakReminderKey] as? Bool ?? false
         let checkInNum = userInfo[Self.notificationCheckInNumberKey] as? Int
         let sessionIdStr = userInfo[Self.notificationSessionIdKey] as? String
         let sessionId = sessionIdStr.flatMap { UUID(uuidString: $0) }
 
-        if let checkInNum = checkInNum {
+        if isBreakReminder {
+            DispatchQueue.main.async {
+                self.pendingBreakCheckInToOpen = true
+            }
+        } else if let checkInNum = checkInNum {
             DispatchQueue.main.async {
                 self.pendingCheckInNumberToOpen = checkInNum
                 self.pendingCheckInIdToOpen = sessionId
@@ -188,6 +225,7 @@ public final class NotificationManager: NSObject, ObservableObject, UNUserNotifi
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
         let userInfo = response.notification.request.content.userInfo
+        let isBreakReminder = userInfo[Self.notificationIsBreakReminderKey] as? Bool ?? false
         let checkInNum = userInfo[Self.notificationCheckInNumberKey] as? Int
         let sessionIdStr = userInfo[Self.notificationSessionIdKey] as? String
         let sessionId = sessionIdStr.flatMap { UUID(uuidString: $0) }
@@ -195,8 +233,12 @@ public final class NotificationManager: NSObject, ObservableObject, UNUserNotifi
         DispatchQueue.main.async {
             let generator = UINotificationFeedbackGenerator()
             generator.notificationOccurred(.success)
-            self.pendingCheckInNumberToOpen = checkInNum
-            self.pendingCheckInIdToOpen = sessionId
+            if isBreakReminder {
+                self.pendingBreakCheckInToOpen = true
+            } else {
+                self.pendingCheckInNumberToOpen = checkInNum
+                self.pendingCheckInIdToOpen = sessionId
+            }
             completionHandler()
         }
     }

@@ -24,6 +24,7 @@ public struct LiveSessionView: View {
     @Bindable public var session: Session
 
     @AppStorage("app_theme") private var currentThemeRaw: String = AppTheme.pokerFelt.rawValue
+    @AppStorage("stealth_chat_font_scale") private var stealthChatFontScale: Double = 1.0
 
     @State private var showingCheckInSheet = false
     @State private var isCheckInSheetIntervalMode: Bool = true
@@ -41,11 +42,30 @@ public struct LiveSessionView: View {
     @State private var lastAutoPromptedInterval: Int = 0
     @State private var showingHandsDetailSheet: Bool = false
 
+    // Timed break & check-in-before-restarting state
+    @State private var breakEndDate: Date? = nil
+    @State private var breakDurationMinutes: Int? = nil
+    @State private var showBreakRestartCheckIn: Bool = false
+
     @ObservedObject private var notificationManager = NotificationManager.shared
 
     private var currentTheme: AppTheme {
         get { AppTheme(rawValue: currentThemeRaw) ?? .pokerFelt }
         set { currentThemeRaw = newValue.rawValue }
+    }
+
+    private func chatFont(_ baseSize: CGFloat, weight: Font.Weight = .regular, design: Font.Design = .default) -> Font {
+        let clampedScale = max(1.0, min(1.8, stealthChatFontScale))
+        return .system(size: baseSize * CGFloat(clampedScale), weight: weight, design: design)
+    }
+
+    private var breakRemainingFormatted: String? {
+        _ = currentDate
+        guard session.status == .paused, let endDate = breakEndDate else { return nil }
+        let remaining = endDate.timeIntervalSince(currentDate)
+        if remaining <= 0 { return "Time's up" }
+        let mins = Int(ceil(remaining / 60))
+        return "\(mins)m left"
     }
 
     public init(session: Session) {
@@ -102,6 +122,71 @@ public struct LiveSessionView: View {
         openMoodCheckIn(number: targetNumber)
     }
 
+    private func checkForBreakCheckInDue() {
+        guard session.status == .paused else { return }
+        if let endDate = breakEndDate, Date() >= endDate, !showBreakRestartCheckIn {
+            showBreakRestartCheckIn = true
+            let generator = UINotificationFeedbackGenerator()
+            generator.notificationOccurred(.warning)
+        }
+    }
+
+    private func startTimedBreak(durationMinutes: Int?, userText: String) {
+        if session.status == .active {
+            session.status = .paused
+            session.pausedAt = Date()
+        }
+        self.breakDurationMinutes = durationMinutes
+        self.showBreakRestartCheckIn = false
+
+        let reply: String
+        if let mins = durationMinutes, mins > 0 {
+            let targetEnd = Date().addingTimeInterval(TimeInterval(mins * 60))
+            self.breakEndDate = targetEnd
+            NotificationManager.shared.scheduleBreakCheckIn(session: session, durationMinutes: mins)
+            reply = "⏸️ Clock paused for a \(mins)-min break (until \(formatTime(targetEnd))). I'll check in with you before restarting the clock."
+        } else {
+            self.breakEndDate = nil
+            NotificationManager.shared.pauseSession()
+            reply = "⏸️ Clock paused for your break. I won't restart the clock until you confirm you're ready."
+        }
+
+        chatStatusEntries.append(ChatStatusEntry(userText: userText, botReply: reply))
+        try? modelContext.save()
+        Task {
+            await SupabaseSyncManager.shared.syncSession(session)
+        }
+    }
+
+    private func extendBreak(byMinutes extraMinutes: Int) {
+        let newEnd = Date().addingTimeInterval(TimeInterval(extraMinutes * 60))
+        self.breakEndDate = newEnd
+        self.breakDurationMinutes = extraMinutes
+        self.showBreakRestartCheckIn = false
+        NotificationManager.shared.scheduleBreakCheckIn(session: session, durationMinutes: extraMinutes)
+        chatStatusEntries.append(
+            ChatStatusEntry(
+                userText: "+\(extraMinutes) min more",
+                botReply: "⏸️ Stayed paused — I'll check in again in \(extraMinutes)m (at \(formatTime(newEnd))) before restarting the clock."
+            )
+        )
+    }
+
+    private func confirmRestartClockFromBreak() {
+        self.breakEndDate = nil
+        self.breakDurationMinutes = nil
+        self.showBreakRestartCheckIn = false
+        if session.status == .paused {
+            togglePauseResume()
+        }
+        chatStatusEntries.append(
+            ChatStatusEntry(
+                userText: "Restart clock",
+                botReply: "▶️ Session clock restarted! Welcome back — next check-in \(nextCheckInRemainingFormatted)."
+            )
+        )
+    }
+
     public var body: some View {
         NavigationStack {
             Group {
@@ -138,7 +223,17 @@ public struct LiveSessionView: View {
                     .sink { newDate in
                         self.currentDate = newDate
                         self.checkForDueIntervalPrompt()
+                        self.checkForBreakCheckInDue()
                     }
+
+                if notificationManager.pendingBreakCheckInToOpen {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                        if self.session.status == .paused {
+                            self.showBreakRestartCheckIn = true
+                        }
+                        self.notificationManager.pendingBreakCheckInToOpen = false
+                    }
+                }
 
                 // If opened from notification tap, delay slightly to let view presentation finish
                 if let num = notificationManager.pendingCheckInNumberToOpen {
@@ -150,6 +245,7 @@ public struct LiveSessionView: View {
                 } else {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                         self.checkForDueIntervalPrompt()
+                        self.checkForBreakCheckInDue()
                     }
                 }
             }
@@ -161,6 +257,17 @@ public struct LiveSessionView: View {
                 if newPhase == .active {
                     self.currentDate = Date()
                     self.checkForDueIntervalPrompt()
+                    self.checkForBreakCheckInDue()
+                }
+            }
+            .onChange(of: notificationManager.pendingBreakCheckInToOpen) { _, isDue in
+                if isDue {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                        if self.session.status == .paused {
+                            self.showBreakRestartCheckIn = true
+                        }
+                        self.notificationManager.pendingBreakCheckInToOpen = false
+                    }
                 }
             }
             .onChange(of: notificationManager.pendingCheckInNumberToOpen) { _, newNum in
@@ -459,17 +566,15 @@ public struct LiveSessionView: View {
                                     self.pendingIntervalCheckInNumber = session.completedCheckInsCount + 1
                                 }) {
                                     iMessageIncomingBubble(
-                                        text: "🔔 Check-in #\(session.completedCheckInsCount + 1) (\(nextCheckInRemainingFormatted))\nTap here to record mood, type a hand, or reply '0' / 'none' if folded all.",
+                                        text: "🔔 Check-in #\(session.completedCheckInsCount + 1) (\(nextCheckInRemainingFormatted))\nTap here to record mood, type a hand, say 'break for 10', or reply '0' if folded all.",
                                         timestamp: "Interval"
                                     )
                                 }
                                 .buttonStyle(.plain)
                                 .id("latest_checkin_prompt")
                             } else if session.status == .paused {
-                                iMessageIncomingBubble(
-                                    text: "Break in progress. Type 'resume' or tap (+) to resume play.",
-                                    timestamp: "Paused"
-                                )
+                                iMessageBreakCheckInBubble
+                                    .id("break_checkin_bubble")
                             }
                         }
                         .padding(.horizontal, 14)
@@ -482,7 +587,11 @@ public struct LiveSessionView: View {
                     }
                     .onChange(of: chatStatusEntries.count) { _, _ in
                         withAnimation {
-                            proxy.scrollTo(pendingIntervalCheckInNumber != nil ? "pending_checkin_bubble" : "latest_checkin_prompt", anchor: .bottom)
+                            if session.status == .paused {
+                                proxy.scrollTo("break_checkin_bubble", anchor: .bottom)
+                            } else {
+                                proxy.scrollTo(pendingIntervalCheckInNumber != nil ? "pending_checkin_bubble" : "latest_checkin_prompt", anchor: .bottom)
+                            }
                         }
                     }
                     .onChange(of: pendingHandMessage?.id) { _, _ in
@@ -494,6 +603,13 @@ public struct LiveSessionView: View {
                         if newNum != nil {
                             withAnimation {
                                 proxy.scrollTo("pending_checkin_bubble", anchor: .bottom)
+                            }
+                        }
+                    }
+                    .onChange(of: showBreakRestartCheckIn) { _, isDue in
+                        if isDue {
+                            withAnimation {
+                                proxy.scrollTo("break_checkin_bubble", anchor: .bottom)
                             }
                         }
                     }
@@ -567,7 +683,7 @@ public struct LiveSessionView: View {
     private func iMessageIncomingBubble(text: String, timestamp: String) -> some View {
         HStack(alignment: .bottom, spacing: 6) {
             Text(text)
-                .font(.system(size: 15))
+                .font(chatFont(15))
                 .foregroundColor(.white)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
@@ -575,7 +691,7 @@ public struct LiveSessionView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
 
             Text(timestamp)
-                .font(.system(size: 10))
+                .font(chatFont(10))
                 .foregroundColor(Color(white: 0.45))
                 .padding(.bottom, 2)
 
@@ -588,17 +704,104 @@ public struct LiveSessionView: View {
             Spacer()
 
             Text(timestamp)
-                .font(.system(size: 10))
+                .font(chatFont(10))
                 .foregroundColor(Color(white: 0.45))
                 .padding(.bottom, 2)
 
             Text(text)
-                .font(.system(size: 15, weight: .medium))
+                .font(chatFont(15, weight: .medium))
                 .foregroundColor(.white)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
                 .background(PokerTheme.iMessageBlue)
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+    }
+
+    // Interactive Break Check-In Bubble (checks in before restarting clock)
+    private var iMessageBreakCheckInBubble: some View {
+        let isTimeUp = showBreakRestartCheckIn || (breakEndDate != nil && currentDate >= breakEndDate!)
+        let minsText = breakDurationMinutes.map { "\($0)-min " } ?? ""
+
+        return HStack(alignment: .bottom, spacing: 6) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 6) {
+                    Image(systemName: isTimeUp ? "alarm.fill" : "pause.circle.fill")
+                        .foregroundColor(PokerTheme.winGold)
+                        .font(chatFont(16, weight: .bold))
+                    Text(isTimeUp ? "Break Time Up — Check In" : "Session Paused (On Break)")
+                        .font(chatFont(15, weight: .bold))
+                        .foregroundColor(PokerTheme.winGold)
+                }
+
+                if isTimeUp {
+                    Text("Your \(minsText)break is up. Ready to restart the session clock?")
+                        .font(chatFont(14))
+                        .foregroundColor(.white)
+                } else if let remaining = breakRemainingFormatted {
+                    Text("Break in progress (\(remaining)). I'll check in with you before restarting the clock.")
+                        .font(chatFont(14))
+                        .foregroundColor(Color(white: 0.88))
+                } else {
+                    Text("Session clock is paused. Tap below when you're back at the table to restart.")
+                        .font(chatFont(14))
+                        .foregroundColor(Color(white: 0.88))
+                }
+
+                VStack(spacing: 8) {
+                    Button(action: {
+                        confirmRestartClockFromBreak()
+                    }) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "play.fill")
+                            Text("Yes — Restart Clock")
+                        }
+                        .font(chatFont(14, weight: .bold))
+                        .foregroundColor(.black)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(PokerTheme.primaryGreen)
+                        .cornerRadius(12)
+                    }
+
+                    HStack(spacing: 8) {
+                        Button(action: {
+                            extendBreak(byMinutes: 5)
+                        }) {
+                            Text("+5 Min More")
+                                .font(chatFont(13, weight: .bold))
+                                .foregroundColor(PokerTheme.winGold)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 9)
+                                .background(PokerTheme.winGold.opacity(0.16))
+                                .cornerRadius(10)
+                        }
+
+                        Button(action: {
+                            self.showBreakRestartCheckIn = false
+                            self.breakEndDate = nil
+                            NotificationManager.shared.pauseSession()
+                        }) {
+                            Text("Stay Paused")
+                                .font(chatFont(13, weight: .semibold))
+                                .foregroundColor(.white)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 9)
+                                .background(Color(white: 0.25))
+                                .cornerRadius(10)
+                        }
+                    }
+                }
+            }
+            .padding(14)
+            .background(PokerTheme.iMessageIncoming)
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .stroke(isTimeUp ? PokerTheme.winGold.opacity(0.7) : Color.clear, lineWidth: 1.5)
+            )
+
+            Spacer()
         }
     }
 
@@ -609,7 +812,7 @@ public struct LiveSessionView: View {
                 if pendingBatchTotal > 1 {
                     HStack(spacing: 6) {
                         Text("HAND \(pendingBatchIndex) OF \(pendingBatchTotal)")
-                            .font(.system(size: 10, weight: .black))
+                            .font(chatFont(10, weight: .black))
                             .foregroundColor(PokerTheme.iMessageBlue)
                             .padding(.horizontal, 7)
                             .padding(.vertical, 3)
@@ -618,18 +821,18 @@ public struct LiveSessionView: View {
 
                         if !pendingHandQueue.isEmpty {
                             Text("(\(pendingHandQueue.count) more queued)")
-                                .font(.system(size: 11))
+                                .font(chatFont(11))
                                 .foregroundColor(Color(white: 0.6))
                         }
                     }
                 }
 
                 Text("Outcome for \(pending.tag)?")
-                    .font(.system(size: 15, weight: .bold))
+                    .font(chatFont(15, weight: .bold))
                     .foregroundColor(.white)
 
                 // Checkbox options
-                VStack(spacing: 6) {
+                VStack(spacing: 8) {
                     outcomeCheckboxRow(title: "Won", outcome: .won, pending: pending)
                     outcomeCheckboxRow(title: "Lost", outcome: .lost, pending: pending)
                     outcomeCheckboxRow(title: "Whiffed (gave up postflop)", outcome: .whiffed, pending: pending)
@@ -641,7 +844,7 @@ public struct LiveSessionView: View {
                         advancePendingHandQueue()
                     }) {
                         Text("Skip this line")
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(chatFont(12, weight: .semibold))
                             .foregroundColor(Color(white: 0.55))
                             .padding(.top, 2)
                     }
@@ -669,16 +872,16 @@ public struct LiveSessionView: View {
         }) {
             HStack(spacing: 8) {
                 Text(isSelected ? "[✓]" : "[  ]")
-                    .font(.system(size: 14, weight: .heavy, design: .monospaced))
+                    .font(chatFont(14, weight: .heavy, design: .monospaced))
                     .foregroundColor(isSelected ? PokerTheme.iMessageBlue : Color(white: 0.5))
 
                 Text(title)
-                    .font(.system(size: 14, weight: isSelected ? .bold : .regular))
+                    .font(chatFont(14, weight: isSelected ? .bold : .regular))
                     .foregroundColor(.white)
 
                 Spacer()
             }
-            .padding(.vertical, 3)
+            .padding(.vertical, 4)
         }
         .buttonStyle(.plain)
     }
@@ -732,12 +935,12 @@ public struct LiveSessionView: View {
                     Image(systemName: "bell.badge.fill")
                         .foregroundColor(PokerTheme.primaryGreen)
                     Text("Check-in #\(number)")
-                        .font(.system(size: 15, weight: .bold))
+                        .font(chatFont(15, weight: .bold))
                         .foregroundColor(.white)
                 }
 
                 Text("How are you feeling right now? Tap to record mental state:")
-                    .font(.system(size: 13))
+                    .font(chatFont(13))
                     .foregroundColor(Color(white: 0.85))
 
                 let states1 = ["Feeling Good", "Focused", "Calm"]
@@ -750,10 +953,12 @@ public struct LiveSessionView: View {
                                 recordIntervalCheckIn(number: number, mentalState: state)
                             }) {
                                 Text(state)
-                                    .font(.system(size: 12, weight: .bold))
+                                    .font(chatFont(12, weight: .bold))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.75)
                                     .foregroundColor(.black)
                                     .padding(.horizontal, 6)
-                                    .padding(.vertical, 7)
+                                    .padding(.vertical, 8)
                                     .frame(maxWidth: .infinity)
                                     .background(PokerTheme.primaryGreen)
                                     .cornerRadius(10)
@@ -767,10 +972,12 @@ public struct LiveSessionView: View {
                                 recordIntervalCheckIn(number: number, mentalState: state)
                             }) {
                                 Text(state)
-                                    .font(.system(size: 12, weight: .bold))
+                                    .font(chatFont(12, weight: .bold))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.75)
                                     .foregroundColor(.white)
                                     .padding(.horizontal, 6)
-                                    .padding(.vertical, 7)
+                                    .padding(.vertical, 8)
                                     .frame(maxWidth: .infinity)
                                     .background(PokerTheme.lossRed.opacity(0.85))
                                     .cornerRadius(10)
@@ -817,7 +1024,7 @@ public struct LiveSessionView: View {
             if draftLines.count > 1 {
                 HStack {
                     Text("\(draftLines.count) hands ready — tap ↑ Send to log outcomes one by one")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(chatFont(11, weight: .semibold))
                         .foregroundColor(PokerTheme.iMessageBlue)
                     Spacer()
                 }
@@ -826,28 +1033,37 @@ public struct LiveSessionView: View {
 
             HStack(alignment: .bottom, spacing: 10) {
                 Menu {
-                    Button("Pause Break") { togglePauseResume() }
+                    Button(session.status == .active ? "Pause Break" : "Restart Session Clock") {
+                        if session.status == .active {
+                            startTimedBreak(durationMinutes: nil, userText: "Pause break")
+                        } else {
+                            confirmRestartClockFromBreak()
+                        }
+                    }
+                    Button("10 Min Break") { startTimedBreak(durationMinutes: 10, userText: "Break for 10") }
+                    Button("15 Min Break") { startTimedBreak(durationMinutes: 15, userText: "Break for 15") }
+                    Divider()
                     Button("End Session & Cash Out") { showingEndSessionSheet = true }
                     Button("View Full Stats") { showingEndSessionSheet = true }
                 } label: {
                     Image(systemName: "plus.circle.fill")
-                        .font(.system(size: 26))
+                        .font(.system(size: 28))
                         .foregroundColor(Color(white: 0.45))
                         .padding(.bottom, 4)
                 }
 
                 HStack(alignment: .bottom, spacing: 8) {
                     TextField("iMessage (Return = next hand)", text: $chatDraftText, axis: .vertical)
-                        .font(.system(size: 15))
+                        .font(chatFont(15))
                         .foregroundColor(.white)
                         .lineLimit(1...8)
-                        .padding(.vertical, 3)
+                        .padding(.vertical, 4)
 
                     Button(action: {
                         handleChatSubmit()
                     }) {
                         Image(systemName: "arrow.up.circle.fill")
-                            .font(.system(size: 26))
+                            .font(.system(size: 28))
                             .foregroundColor(draftLines.isEmpty ? Color(white: 0.28) : PokerTheme.iMessageBlue)
                     }
                     .disabled(draftLines.isEmpty)
@@ -875,15 +1091,28 @@ public struct LiveSessionView: View {
         guard !lines.isEmpty else { return }
         chatDraftText = ""
 
-        // Single-line command or zero-hand shortcut
+        // Single-line command, break detection, or zero-hand shortcut
         if lines.count == 1 {
             let text = lines[0]
-            let lower = text.lowercased()
-            if lower == "pause" || lower == "break" {
-                togglePauseResume()
+            let lower = text.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ".,!? "))
+
+            // Check if returning from a break -> always check in before restarting clock
+            if session.status == .paused && (lower == "back" || lower == "im back" || lower == "i'm back" || lower == "returned" || lower == "ready") {
+                self.showBreakRestartCheckIn = true
+                chatStatusEntries.append(
+                    ChatStatusEntry(
+                        userText: text,
+                        botReply: "Welcome back! Tap 'Yes — Restart Clock' below when you're seated and ready."
+                    )
+                )
                 return
-            } else if lower == "resume" || lower == "play" {
-                if session.status == .paused { togglePauseResume() }
+            } else if lower == "resume" || lower == "play" || lower == "restart" || lower == "restart clock" {
+                if session.status == .paused {
+                    confirmRestartClockFromBreak()
+                }
+                return
+            } else if let breakIntent = PokerSpeechParser.parseBreakIntent(from: text) {
+                startTimedBreak(durationMinutes: breakIntent.durationMinutes, userText: text)
                 return
             } else if lower == "end" || lower == "cashout" || lower == "done" {
                 showingEndSessionSheet = true
@@ -1091,6 +1320,23 @@ public struct LiveSessionView: View {
                             Label(theme.title, systemImage: theme.icon)
                             if currentTheme == theme {
                                 Image(systemName: "checkmark")
+                            }
+                        }
+                    }
+                }
+            }
+
+            if currentTheme == .iMessage {
+                Section("Stealth Chat Text Size") {
+                    ForEach([(1.0, "Standard (100%)"), (1.2, "Large (120%)"), (1.4, "Extra Large (140%)"), (1.6, "Jumbo (160%)")], id: \.0) { opt in
+                        Button(action: {
+                            stealthChatFontScale = opt.0
+                        }) {
+                            HStack {
+                                Text(opt.1)
+                                if abs(stealthChatFontScale - opt.0) < 0.05 {
+                                    Image(systemName: "checkmark")
+                                }
                             }
                         }
                     }
@@ -1520,6 +1766,9 @@ public struct LiveSessionView: View {
             NotificationManager.shared.pauseSession()
         } else if session.status == .paused {
             session.status = .active
+            self.breakEndDate = nil
+            self.breakDurationMinutes = nil
+            self.showBreakRestartCheckIn = false
             if let pausedAt = session.pausedAt {
                 session.totalPausedSeconds += Date().timeIntervalSince(pausedAt)
                 session.pausedAt = nil

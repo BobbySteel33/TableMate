@@ -146,6 +146,79 @@ public final class PokerSpeechParser: ObservableObject {
         return false
     }
 
+    // MARK: - BREAK / PAUSE KEYWORD RECOGNITION
+
+    public struct BreakIntent: Sendable {
+        public let durationMinutes: Int?
+        public let originalText: String
+    }
+
+    nonisolated public static func parseBreakIntent(from rawText: String) -> BreakIntent? {
+        let cleaned = rawText
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        guard !cleaned.isEmpty else { return nil }
+
+        // Require an explicit break / pause / step-away intent keyword so normal poker hands never trigger a pause
+        let breakTriggerPattern = #"\b(break|on break|take a break|taking a break|dinner break|food break|smoke break|bathroom break|restroom break|coffee break|pause|paused|pausing|brb|be right back|stepping away|step away|stepped away|back in)\b"#
+        guard cleaned.range(of: breakTriggerPattern, options: .regularExpression) != nil else {
+            return nil
+        }
+
+        // Guard: if the user is talking about "break even", that is not a session break
+        if cleaned.contains("break even") || cleaned.contains("breakeven") {
+            return nil
+        }
+
+        let duration = extractBreakDurationMinutes(from: cleaned)
+        return BreakIntent(durationMinutes: duration, originalText: rawText.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    nonisolated private static func extractBreakDurationMinutes(from lower: String) -> Int? {
+        // Handle explicit hour phrases first
+        if lower.contains("half an hour") || lower.contains("half hour") {
+            return 30
+        }
+        if lower.range(of: #"\b(an|one|1)\s*hour\b"#, options: .regularExpression) != nil {
+            return 60
+        }
+        if let hourRange = lower.range(of: #"\b(\d+)\s*(hours?|hrs?|hr)\b"#, options: .regularExpression) {
+            let match = String(lower[hourRange])
+            let digits = match.components(separatedBy: CharacterSet.decimalDigits.inverted).joined()
+            if let hrs = Int(digits), hrs > 0 && hrs <= 4 {
+                return hrs * 60
+            }
+        }
+
+        // Handle explicit numeric minutes (e.g. "break for 10", "15 min break", "brb 5", "pause 20")
+        if let numRange = lower.range(of: #"\b(\d{1,3})\b"#, options: .regularExpression) {
+            let numStr = String(lower[numRange])
+            if let mins = Int(numStr), mins >= 1 && mins <= 180 {
+                return mins
+            }
+        }
+
+        // Handle spoken English number words (longest multi-word matches first)
+        let wordNumbers: [(String, Int)] = [
+            ("forty five", 45), ("forty-five", 45),
+            ("thirty five", 35), ("thirty-five", 35),
+            ("twenty five", 25), ("twenty-five", 25),
+            ("sixty", 60), ("fifty", 50), ("forty", 40), ("thirty", 30),
+            ("twenty", 20), ("fifteen", 15), ("twelve", 12), ("ten", 10),
+            ("nine", 9), ("eight", 8), ("seven", 7), ("six", 6),
+            ("five", 5), ("four", 4), ("three", 3), ("two", 2),
+            ("couple", 5), ("a few", 5), ("few", 5)
+        ]
+        for (word, mins) in wordNumbers {
+            let pattern = #"\b"# + NSRegularExpression.escapedPattern(for: word) + #"\b"#
+            if lower.range(of: pattern, options: .regularExpression) != nil {
+                return mins
+            }
+        }
+
+        return nil
+    }
+
     nonisolated public static func extractHeroPosition(from rawText: String) -> String? {
         let lower = rawText.lowercased()
         let checks: [(pattern: String, pos: String)] = [

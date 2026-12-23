@@ -12,6 +12,7 @@ public struct AppSettingsSheetView: View {
     @AppStorage("app_theme") private var currentThemeRaw: String = AppTheme.pokerFelt.rawValue
     @AppStorage("default_checkin_interval") private var defaultCheckInInterval: Int = 20
     @AppStorage("linked_spreadsheet_url") private var linkedSpreadsheetUrl: String = ""
+    @AppStorage("stealth_chat_font_scale") private var stealthChatFontScale: Double = 1.0
 
     @State private var customHphText: String = ""
     @State private var selectedPreset: Double = 30.0
@@ -67,6 +68,9 @@ public struct AppSettingsSheetView: View {
 
                         // Section 4: Stealth Themes
                         themeSection
+
+                        // Section 4b: Stealth Chat Text Size
+                        stealthChatFontSizeSection
 
                         // Section 5: Check-in Cadence
                         checkInIntervalSection
@@ -243,6 +247,86 @@ public struct AppSettingsSheetView: View {
                 }
                 .buttonStyle(.plain)
             }
+        }
+        .pokerCard(padding: 16, cornerRadius: 16)
+    }
+
+    // MARK: - Stealth Chat Text Size Section
+    private var stealthChatFontSizeSection: some View {
+        let sizeOptions: [(scale: Double, label: String)] = [
+            (1.0, "Standard"),
+            (1.2, "Large"),
+            (1.4, "XL"),
+            (1.6, "Jumbo")
+        ]
+
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Image(systemName: "textformat.size")
+                    .foregroundColor(PokerTheme.iMessageBlue)
+                Text("STEALTH CHAT TEXT SIZE")
+                    .font(.system(size: 11, weight: .black))
+                    .foregroundColor(PokerTheme.textMuted)
+                    .tracking(1.0)
+                Spacer()
+                Text("\(Int(round(stealthChatFontScale * 100)))%")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundColor(PokerTheme.primaryGreen)
+            }
+
+            Text("Increase message bubble, outcome button, and input font size in iPhone Stealth Chat for effortless reading at the table.")
+                .font(.system(size: 12))
+                .foregroundColor(PokerTheme.textSecondary)
+                .lineSpacing(2)
+
+            HStack(spacing: 8) {
+                ForEach(sizeOptions, id: \.scale) { opt in
+                    let isSelected = abs(stealthChatFontScale - opt.scale) < 0.05
+                    Button(action: {
+                        stealthChatFontScale = opt.scale
+                    }) {
+                        Text(opt.label)
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundColor(isSelected ? .black : PokerTheme.textPrimary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background(isSelected ? PokerTheme.primaryGreen : PokerTheme.subCardBackground)
+                            .cornerRadius(10)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 10)
+                                    .stroke(isSelected ? PokerTheme.primaryGreen : PokerTheme.cardBorder, lineWidth: 1)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            // Live chat bubble preview
+            VStack(alignment: .trailing, spacing: 6) {
+                HStack {
+                    Spacer()
+                    Text("ISO KJs CO")
+                        .font(.system(size: 15 * CGFloat(stealthChatFontScale), weight: .medium))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .background(PokerTheme.iMessageBlue)
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                }
+                HStack {
+                    Text("Outcome for ISO KJs CO?")
+                        .font(.system(size: 15 * CGFloat(stealthChatFontScale), weight: .semibold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .background(PokerTheme.iMessageIncoming)
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    Spacer()
+                }
+            }
+            .padding(10)
+            .background(Color.black.opacity(0.6))
+            .cornerRadius(12)
         }
         .pokerCard(padding: 16, cornerRadius: 16)
     }
