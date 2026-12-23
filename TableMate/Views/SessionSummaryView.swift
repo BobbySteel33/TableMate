@@ -504,7 +504,9 @@ public struct SessionSummaryView: View {
                 HStack(spacing: 4) {
                     Image(systemName: "clock")
                         .font(.system(size: 12))
-                    Text("\(session.elapsedFormatted) played • \(session.checkIns.count) check-ins • ~\(session.checkInIntervalMinutes)min/check-in")
+                    Text(session.checkInIntervalMinutes > 0
+                         ? "\(session.elapsedFormatted) played • \(session.checkIns.count) check-ins • ~\(session.checkInIntervalMinutes)min/check-in"
+                         : "\(session.elapsedFormatted) played • Manual chat mode (no check-in alerts)")
                         .font(.system(size: 11, weight: .medium))
                 }
                 .foregroundColor(PokerTheme.textMuted)

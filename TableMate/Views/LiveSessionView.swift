@@ -85,6 +85,9 @@ public struct LiveSessionView: View {
         guard session.status == .active else {
             return "Paused"
         }
+        guard session.checkInIntervalMinutes > 0 else {
+            return "Off"
+        }
         if dueCheckInNumber != nil {
             return "Due now"
         }
@@ -182,7 +185,9 @@ public struct LiveSessionView: View {
         chatStatusEntries.append(
             ChatStatusEntry(
                 userText: "Restart clock",
-                botReply: "▶️ Session clock restarted! Welcome back — next check-in \(nextCheckInRemainingFormatted)."
+                botReply: session.checkInIntervalMinutes > 0
+                    ? "▶️ Session clock restarted! Welcome back — next check-in \(nextCheckInRemainingFormatted)."
+                    : "▶️ Session clock restarted! Welcome back — chat is ready for your hands."
             )
         )
     }
@@ -512,7 +517,9 @@ public struct LiveSessionView: View {
 
                             // Initial welcome message
                             iMessageIncomingBubble(
-                                text: "Session started: \(session.venue) \(session.game)\nBuy-in: $\(Int(session.buyIn)) • Check-ins every \(session.checkInIntervalMinutes)m",
+                                text: session.checkInIntervalMinutes > 0
+                                    ? "Session started: \(session.venue) \(session.game)\nBuy-in: $\(Int(session.buyIn)) • Check-ins every \(session.checkInIntervalMinutes)m"
+                                    : "Session started: \(session.venue) \(session.game)\nBuy-in: $\(Int(session.buyIn)) • Check-ins: None (Manual chat)",
                                 timestamp: session.dateFormatted
                             )
 
@@ -562,16 +569,29 @@ public struct LiveSessionView: View {
                                 iMessageIntervalCheckInBubble(number: checkInNum)
                                     .id("pending_checkin_bubble")
                             } else if session.status == .active && pendingHandMessage == nil {
-                                Button(action: {
-                                    self.pendingIntervalCheckInNumber = session.completedCheckInsCount + 1
-                                }) {
-                                    iMessageIncomingBubble(
-                                        text: "🔔 Check-in #\(session.completedCheckInsCount + 1) (\(nextCheckInRemainingFormatted))\nTap here to record mood, type a hand, say 'break for 10', or reply '0' if folded all.",
-                                        timestamp: "Interval"
-                                    )
+                                if session.checkInIntervalMinutes == 0 {
+                                    Button(action: {
+                                        self.pendingIntervalCheckInNumber = session.completedCheckInsCount + 1
+                                    }) {
+                                        iMessageIncomingBubble(
+                                            text: "💬 Ready for hands — type any hand below (Return for multiple), say 'break for 10' to pause, or tap here anytime to log mood.",
+                                            timestamp: "Live"
+                                        )
+                                    }
+                                    .buttonStyle(.plain)
+                                    .id("latest_checkin_prompt")
+                                } else {
+                                    Button(action: {
+                                        self.pendingIntervalCheckInNumber = session.completedCheckInsCount + 1
+                                    }) {
+                                        iMessageIncomingBubble(
+                                            text: "🔔 Check-in #\(session.completedCheckInsCount + 1) (\(nextCheckInRemainingFormatted))\nTap here to record mood, type a hand, say 'break for 10', or reply '0' if folded all.",
+                                            timestamp: "Interval"
+                                        )
+                                    }
+                                    .buttonStyle(.plain)
+                                    .id("latest_checkin_prompt")
                                 }
-                                .buttonStyle(.plain)
-                                .id("latest_checkin_prompt")
                             } else if session.status == .paused {
                                 iMessageBreakCheckInBubble
                                     .id("break_checkin_bubble")
@@ -1785,7 +1805,9 @@ public struct LiveSessionView: View {
     }
 
     private var footerCaption: some View {
-        Text("Check-ins every \(session.checkInIntervalMinutes) min • Buy-in $\(Int(session.buyIn))")
+        Text(session.checkInIntervalMinutes > 0
+             ? "Check-ins every \(session.checkInIntervalMinutes) min • Buy-in $\(Int(session.buyIn))"
+             : "Check-ins: None (Manual chat) • Buy-in $\(Int(session.buyIn))")
             .font(.system(size: 12))
             .foregroundColor(PokerTheme.textMuted)
             .padding(.top, 4)

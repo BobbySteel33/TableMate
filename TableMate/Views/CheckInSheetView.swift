@@ -128,7 +128,7 @@ public struct CheckInSheetView: View {
                     Circle()
                         .fill(PokerTheme.primaryGreen)
                         .frame(width: 7, height: 7)
-                    Text("Live check-in • every \(session.checkInIntervalMinutes) min")
+                    Text(session.checkInIntervalMinutes > 0 ? "Live check-in • every \(session.checkInIntervalMinutes) min" : "Manual check-in • alerts off")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundColor(PokerTheme.primaryGreen)
                 }
@@ -617,7 +617,9 @@ public struct CheckInSheetView: View {
 
     // MARK: - Footer Note (Matching Mockup 2)
     private var footerNote: some View {
-        Text("Next check-in in \(session.checkInIntervalMinutes)m • Session time \(session.elapsedFormatted)")
+        Text(session.checkInIntervalMinutes > 0
+             ? "Next check-in in \(session.checkInIntervalMinutes)m • Session time \(session.elapsedFormatted)"
+             : "Manual mode (alerts off) • Session time \(session.elapsedFormatted)")
             .font(.system(size: 11))
             .foregroundColor(PokerTheme.textMuted)
     }

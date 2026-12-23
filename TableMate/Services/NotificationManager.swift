@@ -67,7 +67,10 @@ public final class NotificationManager: NSObject, ObservableObject, UNUserNotifi
         // First cancel any old notifications to avoid conflict
         cancelAllSessionNotifications()
 
+        guard session.checkInIntervalMinutes > 0 else { return }
+
         let totalCheckIns = session.totalCheckInsPlanned
+        guard totalCheckIns > 0 else { return }
         // iOS limits pending notifications to 64. A 6h session at 20m = 18 notifications.
         let clampedCount = min(totalCheckIns, 60)
         let intervalSeconds = TimeInterval(session.checkInIntervalMinutes * 60)
@@ -144,6 +147,8 @@ public final class NotificationManager: NSObject, ObservableObject, UNUserNotifi
     /// On Resume: Reschedule remaining prompts restarting the clock from now
     public func resumeSession(session: Session, completedCheckInsCount: Int) {
         cancelAllSessionNotifications()
+
+        guard session.checkInIntervalMinutes > 0 else { return }
 
         let totalCheckIns = session.totalCheckInsPlanned
         let remaining = max(0, totalCheckIns - completedCheckInsCount)

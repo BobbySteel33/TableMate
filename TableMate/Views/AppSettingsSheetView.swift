@@ -339,13 +339,15 @@ public struct AppSettingsSheetView: View {
                 .foregroundColor(PokerTheme.textMuted)
                 .tracking(1.0)
 
-            HStack(spacing: 8) {
-                ForEach([15, 20, 30, 45, 60], id: \.self) { mins in
+            HStack(spacing: 6) {
+                ForEach([0, 15, 20, 30, 45, 60], id: \.self) { mins in
                     Button(action: {
                         defaultCheckInInterval = mins
                     }) {
-                        Text("\(mins)m")
-                            .font(.system(size: 13, weight: .bold))
+                        Text(mins == 0 ? "None" : "\(mins)m")
+                            .font(.system(size: 12, weight: .bold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 10)
                             .background(defaultCheckInInterval == mins ? PokerTheme.primaryGreen : PokerTheme.subCardBackground)
@@ -358,6 +360,12 @@ public struct AppSettingsSheetView: View {
                     }
                     .buttonStyle(.plain)
                 }
+            }
+
+            if defaultCheckInInterval == 0 {
+                Text("None — no check-in notifications will be sent. Session chat stays open waiting for your hand inputs.")
+                    .font(.system(size: 11))
+                    .foregroundColor(PokerTheme.textSecondary)
             }
         }
         .pokerCard(padding: 16, cornerRadius: 16)

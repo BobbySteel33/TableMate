@@ -178,7 +178,7 @@ public final class Session {
     }
 
     public var totalCheckInsPlanned: Int {
-        guard checkInIntervalMinutes > 0 else { return 18 }
+        guard checkInIntervalMinutes > 0 else { return 0 }
         return plannedLengthMinutes / checkInIntervalMinutes
     }
 

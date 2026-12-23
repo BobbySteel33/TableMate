@@ -8,6 +8,8 @@ public struct NewSessionView: View {
 
     public var onSessionStarted: ((Session) -> Void)?
 
+    @AppStorage("default_checkin_interval") private var defaultCheckInInterval: Int = 20
+
     @State private var venue: String = ""
     @State private var game: String = "$1/$2 NLH"
     @State private var buyInText: String = ""
@@ -22,12 +24,14 @@ public struct NewSessionView: View {
     private let buyInQuickPicks = [100, 200, 300, 400, 500, 1000]
 
     private var calculatedCheckInsCount: Int {
-        guard checkInIntervalMinutes > 0 else { return 18 }
+        guard checkInIntervalMinutes > 0 else { return 0 }
         return (plannedLengthHours * 60) / checkInIntervalMinutes
     }
 
     public init(onSessionStarted: ((Session) -> Void)? = nil) {
         self.onSessionStarted = onSessionStarted
+        let savedDefault = UserDefaults.standard.object(forKey: "default_checkin_interval") as? Int ?? 20
+        _checkInIntervalMinutes = State(initialValue: savedDefault)
     }
 
     public var body: some View {
@@ -264,6 +268,7 @@ public struct NewSessionView: View {
     }
 
     private let intervalOptions: [(minutes: Int, label: String)] = [
+        (0, "None (manual chat — no alerts)"),
         (10, "10 min (fast action)"),
         (15, "15 min"),
         (20, "20 min (default)"),
@@ -275,7 +280,7 @@ public struct NewSessionView: View {
 
     private var intervalRow: some View {
         HStack(alignment: .center, spacing: 14) {
-            Image(systemName: "clock")
+            Image(systemName: checkInIntervalMinutes == 0 ? "bell.slash" : "clock")
                 .font(.system(size: 20))
                 .foregroundColor(PokerTheme.primaryGreen)
                 .frame(width: 28)
@@ -285,7 +290,7 @@ public struct NewSessionView: View {
                     .font(.system(size: 13, weight: .medium))
                     .foregroundColor(PokerTheme.textMuted)
 
-                Text("\(checkInIntervalMinutes) minutes")
+                Text(checkInIntervalMinutes == 0 ? "None (Manual)" : "\(checkInIntervalMinutes) minutes")
                     .font(.system(size: 20, weight: .bold))
                     .foregroundColor(PokerTheme.textPrimary)
             }
@@ -307,7 +312,7 @@ public struct NewSessionView: View {
                 }
             } label: {
                 HStack(spacing: 6) {
-                    Text("\(checkInIntervalMinutes) min")
+                    Text(checkInIntervalMinutes == 0 ? "None" : "\(checkInIntervalMinutes) min")
                         .font(.system(size: 14, weight: .bold))
                     Image(systemName: "chevron.up.chevron.down")
                         .font(.system(size: 11, weight: .bold))
@@ -361,19 +366,30 @@ public struct NewSessionView: View {
     // MARK: - Info Box (Matching Mockup 1)
     private var infoBox: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "info.circle")
+            Image(systemName: checkInIntervalMinutes == 0 ? "message.fill" : "info.circle")
                 .font(.system(size: 20, weight: .semibold))
                 .foregroundColor(PokerTheme.primaryGreen)
 
             VStack(alignment: .leading, spacing: 3) {
-                Text("\(calculatedCheckInsCount) check-ins will be scheduled")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundColor(PokerTheme.primaryGreen)
+                if checkInIntervalMinutes == 0 {
+                    Text("Manual chat mode (No notifications)")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(PokerTheme.primaryGreen)
 
-                Text("Check-ins will arrive every \(checkInIntervalMinutes) min during this live session • ~ every \(checkInIntervalMinutes) min")
-                    .font(.system(size: 12))
-                    .foregroundColor(PokerTheme.textSecondary)
-                    .lineLimit(2)
+                    Text("No timed check-in alerts will be sent — session chat stays open waiting for your hand inputs.")
+                        .font(.system(size: 12))
+                        .foregroundColor(PokerTheme.textSecondary)
+                        .lineLimit(2)
+                } else {
+                    Text("\(calculatedCheckInsCount) check-ins will be scheduled")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(PokerTheme.primaryGreen)
+
+                    Text("Check-ins will arrive every \(checkInIntervalMinutes) min during this live session • ~ every \(checkInIntervalMinutes) min")
+                        .font(.system(size: 12))
+                        .foregroundColor(PokerTheme.textSecondary)
+                        .lineLimit(2)
+                }
             }
             Spacer()
         }
@@ -417,11 +433,13 @@ public struct NewSessionView: View {
         isScheduling = true
         defer { isScheduling = false }
 
-        // Check/request notifications authorization
-        let granted = await NotificationManager.shared.requestAuthorization()
-        guard granted else {
-            showingPermissionDeniedAlert = true
-            return
+        // Only require notification permission when timed check-ins are enabled
+        if checkInIntervalMinutes > 0 {
+            let granted = await NotificationManager.shared.requestAuthorization()
+            guard granted else {
+                showingPermissionDeniedAlert = true
+                return
+            }
         }
 
         let cleanedBuyIn = Double(buyInText.replacingOccurrences(of: "$", with: "").trimmingCharacters(in: .whitespaces)) ?? 200.0
@@ -444,7 +462,7 @@ public struct NewSessionView: View {
         modelContext.insert(newSession)
         try? modelContext.save()
 
-        // Schedule all session check-ins via local notifications up front
+        // Schedule check-ins only if interval > 0 (otherwise clears any stale notifications)
         NotificationManager.shared.scheduleSessionCheckIns(session: newSession)
 
         dismiss()
