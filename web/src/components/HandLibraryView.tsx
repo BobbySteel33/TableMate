@@ -52,12 +52,10 @@ export const HandLibraryView: React.FC<HandLibraryViewProps> = ({
   const [outcomeFilter, setOutcomeFilter] = useState<'All' | 'Won' | 'Lost'>('All');
   const [posFilter, setPosFilter] = useState<string>('All');
   const [potTypeFilter, setPotTypeFilter] = useState<string>('All');
-  const [analyzedFilter, setAnalyzedFilter] = useState<'All' | 'Yes' | 'No'>('All');
-  const [vpipFilter, setVpipFilter] = useState<'All' | 'Yes' | 'No'>('All');
   const [notesFilter, setNotesFilter] = useState<'All' | 'Yes' | 'No'>('All');
   const [detailsFilter, setDetailsFilter] = useState<'All' | 'NeedsDetails' | 'Complete'>('All');
   const [selectedTag, setSelectedTag] = useState<string>('All');
-  const [sortField, setSortField] = useState<'date' | 'netResultBB' | 'score' | 'totalPotBB'>('date');
+  const [sortField, setSortField] = useState<'date' | 'netResultBB' | 'totalPotBB'>('date');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
   const [selectedHandIds, setSelectedHandIds] = useState<Set<string>>(new Set());
   const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
@@ -78,7 +76,7 @@ export const HandLibraryView: React.FC<HandLibraryViewProps> = ({
   }, [hands, activeSessionId]);
 
   // Handle Sort Toggle
-  const handleSort = (field: 'date' | 'netResultBB' | 'score' | 'totalPotBB') => {
+  const handleSort = (field: 'date' | 'netResultBB' | 'totalPotBB') => {
     if (sortField === field) {
       setSortDirection(prev => (prev === 'asc' ? 'desc' : 'asc'));
     } else {
@@ -102,14 +100,6 @@ export const HandLibraryView: React.FC<HandLibraryViewProps> = ({
 
       // Pot type filter
       if (potTypeFilter !== 'All' && hand.potType !== potTypeFilter) return false;
-
-      // Analyzed filter
-      if (analyzedFilter === 'Yes' && !hand.analyzed) return false;
-      if (analyzedFilter === 'No' && hand.analyzed) return false;
-
-      // VPIP filter
-      if (vpipFilter === 'Yes' && !hand.vpip) return false;
-      if (vpipFilter === 'No' && hand.vpip) return false;
 
       // Notes filter
       if (notesFilter === 'Yes' && !hand.notes) return false;
@@ -145,8 +135,6 @@ export const HandLibraryView: React.FC<HandLibraryViewProps> = ({
         comparison = new Date(a.date).getTime() - new Date(b.date).getTime();
       } else if (sortField === 'netResultBB') {
         comparison = a.netResultBB - b.netResultBB;
-      } else if (sortField === 'score') {
-        comparison = (a.score || 0) - (b.score || 0);
       } else if (sortField === 'totalPotBB') {
         comparison = a.totalPotBB - b.totalPotBB;
       }
@@ -158,8 +146,6 @@ export const HandLibraryView: React.FC<HandLibraryViewProps> = ({
     outcomeFilter,
     posFilter,
     potTypeFilter,
-    analyzedFilter,
-    vpipFilter,
     notesFilter,
     detailsFilter,
     selectedTag,
@@ -173,8 +159,6 @@ export const HandLibraryView: React.FC<HandLibraryViewProps> = ({
     setOutcomeFilter('All');
     setPosFilter('All');
     setPotTypeFilter('All');
-    setAnalyzedFilter('All');
-    setVpipFilter('All');
     setNotesFilter('All');
     setDetailsFilter('All');
     setSelectedTag('All');
@@ -357,34 +341,6 @@ export const HandLibraryView: React.FC<HandLibraryViewProps> = ({
             <option value="4BP">4-Bet (4BP)</option>
           </select>
 
-          {/* Analyzed Pill */}
-          <div className="flex items-center bg-[#181B24] rounded-lg border border-[#282E3D] px-1 text-[11px]">
-            <span className="text-gray-400 px-1.5">Analyzed:</span>
-            {(['All', 'Yes', 'No'] as const).map(opt => (
-              <button
-                key={opt}
-                onClick={() => setAnalyzedFilter(opt)}
-                className={`px-1.5 py-0.5 rounded ${analyzedFilter === opt ? 'bg-[#2B3142] text-white font-bold' : 'text-gray-400'}`}
-              >
-                {opt}
-              </button>
-            ))}
-          </div>
-
-          {/* VPIP Pill */}
-          <div className="flex items-center bg-[#181B24] rounded-lg border border-[#282E3D] px-1 text-[11px]">
-            <span className="text-gray-400 px-1.5">VPIP:</span>
-            {(['All', 'Yes', 'No'] as const).map(opt => (
-              <button
-                key={opt}
-                onClick={() => setVpipFilter(opt)}
-                className={`px-1.5 py-0.5 rounded ${vpipFilter === opt ? 'bg-[#2B3142] text-white font-bold' : 'text-gray-400'}`}
-              >
-                {opt}
-              </button>
-            ))}
-          </div>
-
           {/* Notes Pill */}
           <div className="flex items-center bg-[#181B24] rounded-lg border border-[#282E3D] px-1 text-[11px]">
             <span className="text-gray-400 px-1.5">Notes:</span>
@@ -528,22 +484,15 @@ export const HandLibraryView: React.FC<HandLibraryViewProps> = ({
               <th className="py-2.5 px-2 min-w-[120px]">FLOP</th>
               <th className="py-2.5 px-2 min-w-[40px]">TURN</th>
               <th className="py-2.5 px-2 min-w-[40px]">RIVER</th>
-              <th className="py-2.5 px-2 cursor-pointer hover:text-white" onClick={() => handleSort('score')}>
-                <div className="flex items-center space-x-1">
-                  <span>SCORE</span>
-                  <ArrowUpDown className="w-3 h-3" />
-                </div>
-              </th>
               <th className="py-2.5 px-2 cursor-pointer hover:text-white" onClick={() => handleSort('netResultBB')}>
                 <div className="flex items-center space-x-1">
                   <span>RESULT</span>
                   <ArrowUpDown className="w-3 h-3" />
                 </div>
               </th>
-              <th className="py-2.5 px-2">FLAGS</th>
               <th className="py-2.5 px-2">TAGS</th>
               <th className="py-2.5 px-2 text-right">NOTES</th>
-              <th className="py-2.5 px-2 text-center w-28">ACTION</th>
+              <th className="py-2.5 px-2 text-center w-32">ACTION</th>
             </tr>
           </thead>
 
@@ -646,45 +595,24 @@ export const HandLibraryView: React.FC<HandLibraryViewProps> = ({
                     )}
                   </td>
 
-                  {/* Score */}
-                  <td className="py-3 px-2 font-mono font-bold text-gray-300">
-                    {hand.score || 75}
-                  </td>
-
                   {/* Result (BB / $) */}
-                  <td className="py-3 px-2 font-mono font-extrabold">
+                  <td className="py-3 px-2 font-mono font-extrabold whitespace-nowrap">
                     <span className={hand.netResultBB >= 0 ? 'text-emerald-400' : 'text-red-400'}>
                       {hand.netResultBB >= 0 ? `+${hand.netResultBB.toFixed(1)}` : hand.netResultBB.toFixed(1)} BB
                     </span>
                   </td>
 
-                  {/* Flags */}
+                  {/* Tags (+ Quick Log status pill when incomplete) */}
                   <td className="py-3 px-2">
-                    <div className="flex items-center space-x-1">
-                      {hand.vpip && (
-                        <span className="px-1 py-0.2 rounded text-[9px] font-bold bg-amber-950/80 text-amber-400 border border-amber-600/40">
-                          V
-                        </span>
-                      )}
+                    <div className="flex flex-wrap items-center gap-1 max-w-[210px]">
                       {missingDetails && (
                         <span
-                          title="VPIP hand logged without full hand history — click + Details to fill in"
+                          title="Quick-logged hand without full hand history — click + Details to fill in"
                           className="px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase bg-amber-500/20 text-amber-300 border border-amber-500/50 whitespace-nowrap"
                         >
                           Quick Log
                         </span>
                       )}
-                      {hand.analyzed && (
-                        <span className="px-1 py-0.2 rounded text-[9px] font-bold bg-blue-950/80 text-blue-400 border border-blue-600/40">
-                          ⚡
-                        </span>
-                      )}
-                    </div>
-                  </td>
-
-                  {/* Tags */}
-                  <td className="py-3 px-2">
-                    <div className="flex flex-wrap gap-1 max-w-[140px]">
                       {hand.tags?.slice(0, 2).map(tag => (
                         <span key={tag} className="px-1.5 py-0.5 rounded text-[9px] bg-[#1C202C] text-gray-400 truncate">
                           {tag}
@@ -711,13 +639,13 @@ export const HandLibraryView: React.FC<HandLibraryViewProps> = ({
                         <button
                           onClick={() => onFillHandDetails(hand)}
                           title={missingDetails ? 'Fill in full hand details (Paste or AI Voice)' : 'Edit / replace hand history'}
-                          className={`inline-flex items-center space-x-1 px-2 py-1 rounded-lg text-[10px] font-bold transition ${
+                          className={`inline-flex items-center space-x-1 px-2 py-1 rounded-lg text-[10px] font-bold whitespace-nowrap transition ${
                             missingDetails
                               ? 'bg-amber-500/20 hover:bg-amber-500 text-amber-300 hover:text-black border border-amber-500/50'
                               : 'bg-[#1C202C] hover:bg-[#262C3C] text-gray-400 hover:text-white opacity-60 group-hover:opacity-100'
                           }`}
                         >
-                          <FilePlus2 className="w-3 h-3" />
+                          <FilePlus2 className="w-3 h-3 shrink-0" />
                           <span>{missingDetails ? '+ Details' : 'Edit'}</span>
                         </button>
                       )}
