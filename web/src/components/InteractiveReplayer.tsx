@@ -41,6 +41,7 @@ import {
   calculateRangeMetrics
 } from '../utils/rangeMatrixUtils';
 import { formatPlayerLabel, getPlayerColor } from '../utils/playerColors';
+import { ensureStreetDealActions } from '../utils/replayerTimeline';
 import {
   ChevronLeft,
   Sliders,
@@ -87,6 +88,9 @@ export const InteractiveReplayer: React.FC<InteractiveReplayerProps> = ({
   const [newTagInput, setNewTagInput] = useState('');
   const [isAddingTag, setIsAddingTag] = useState(false);
 
+  // Ensure every dealt Flop, Turn, and River has its own dedicated Dealer step before first street action
+  const displayActions = useMemo(() => ensureStreetDealActions(hand).actions, [hand]);
+
   // Hovered narrowing category/bucket to light up specific combos on floating grid
   const [hoveredBucket, setHoveredBucket] = useState<{
     label: string;
@@ -125,7 +129,7 @@ export const InteractiveReplayer: React.FC<InteractiveReplayerProps> = ({
     if (villains.length === 0) return '';
     const foldedSeats = new Set<number>();
     const lastActionIndexBySeat: Record<number, number> = {};
-    hand.actions.forEach((act, idx) => {
+    displayActions.forEach((act, idx) => {
       if (act.playerName === 'Dealer') return;
       lastActionIndexBySeat[act.playerSeat] = idx;
       if (act.actionType === 'fold') foldedSeats.add(act.playerSeat);
@@ -149,7 +153,7 @@ export const InteractiveReplayer: React.FC<InteractiveReplayerProps> = ({
     if (showdownVillain) return showdownVillain.id;
 
     return villains[0].id;
-  }, [villains, hand.actions, hand.showdownCards]);
+  }, [villains, displayActions, hand.showdownCards]);
 
   const [selectedVillainId, setSelectedVillainId] = useState<string>(defaultVillainId);
 
@@ -158,7 +162,7 @@ export const InteractiveReplayer: React.FC<InteractiveReplayerProps> = ({
   }, [hand.players, selectedVillainId, villains]);
 
   // Current action & street
-  const currentAction = hand.actions[currentActionIndex] || hand.actions[0] || null;
+  const currentAction = displayActions[currentActionIndex] || displayActions[0] || null;
   const currentStreet: Street = currentAction?.street || 'preflop';
 
   // Clear highlighted bucket on street or villain change
@@ -396,7 +400,7 @@ export const InteractiveReplayer: React.FC<InteractiveReplayerProps> = ({
     const voluntarySeats = new Set<number>();
     const anyActionSeats = new Set<number>();
 
-    hand.actions.forEach((act, idx) => {
+    displayActions.forEach((act, idx) => {
       if (act.playerName === 'Dealer') return;
       anyActionSeats.add(act.playerSeat);
       if (act.street === 'preflop' && act.actionType === 'fold') {
@@ -427,7 +431,7 @@ export const InteractiveReplayer: React.FC<InteractiveReplayerProps> = ({
 
     if (inPot.length > 0) return inPot;
     return selectedVillain ? [selectedVillain] : villains.slice(0, 1);
-  }, [villains, hand.actions, currentActionIndex, currentStreet, selectedVillain]);
+  }, [villains, displayActions, currentActionIndex, currentStreet, selectedVillain]);
 
   // Auto-default to Multiway (MW) whenever 2+ active villains are in the pot (unless user manually switched)
   useEffect(() => {
@@ -1046,7 +1050,7 @@ export const InteractiveReplayer: React.FC<InteractiveReplayerProps> = ({
         {/* Left Column: Action Timeline */}
         <div className="w-64 lg:w-72 shrink-0 h-full overflow-hidden">
           <ReplayerActionTimeline
-            actions={hand.actions}
+            actions={displayActions}
             currentActionIndex={currentActionIndex}
             onSelectAction={setCurrentActionIndex}
             currencyMode={currentCurrencyMode}
@@ -1064,7 +1068,7 @@ export const InteractiveReplayer: React.FC<InteractiveReplayerProps> = ({
             heroSeat={hand.heroSeat}
             heroCards={hand.heroCards}
             board={hand.board}
-            actions={hand.actions}
+            actions={displayActions}
             currentActionIndex={currentActionIndex}
             onStepChange={setCurrentActionIndex}
             selectedPlayerId={selectedVillainId}

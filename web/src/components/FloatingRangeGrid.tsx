@@ -343,9 +343,11 @@ export const FloatingRangeGrid: React.FC<FloatingRangeGridProps> = ({
           >
             {player.position}
           </span>
-          <span className="text-[10.5px] font-extrabold text-white truncate max-w-[90px]">
-            {player.name}
-          </span>
+          {customDisplayName && (
+            <span className="text-[10.5px] font-extrabold text-white truncate max-w-[90px]">
+              {customDisplayName}
+            </span>
+          )}
         </div>
         <span className="text-[8px] font-bold text-gray-400 uppercase tracking-widest leading-none mt-0.5">
           {player.archetype || avatar.label || 'AVG'}

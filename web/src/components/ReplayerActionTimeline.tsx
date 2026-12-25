@@ -1,5 +1,6 @@
 import React from 'react';
 import { HandAction, Street, Position } from '../types/poker';
+import { prettifyDealDescription } from '../utils/replayerTimeline';
 import {
   Check,
   PhoneCall,
@@ -9,7 +10,8 @@ import {
   Crown,
   DollarSign,
   CircleDot,
-  Eye
+  Eye,
+  Layers
 } from 'lucide-react';
 
 interface ReplayerActionTimelineProps {
@@ -33,6 +35,9 @@ export const ReplayerActionTimeline: React.FC<ReplayerActionTimelineProps> = ({
   const streets: Street[] = ['preflop', 'flop', 'turn', 'river'];
 
   const getActionIcon = (action: HandAction) => {
+    if (action.playerName === 'Dealer') {
+      return <Layers className="w-3.5 h-3.5 text-indigo-400" />;
+    }
     switch (action.actionType) {
       case 'fold':
         return <X className="w-4 h-4 text-gray-500" />;
@@ -51,6 +56,12 @@ export const ReplayerActionTimeline: React.FC<ReplayerActionTimelineProps> = ({
       default:
         return <CircleDot className="w-4 h-4 text-gray-400" />;
     }
+  };
+
+  const getDealCardSummary = (action: HandAction): string => {
+    const pretty = prettifyDealDescription(action.description || '');
+    const parts = pretty.split('·');
+    return parts.length > 1 ? parts.slice(1).join('·').trim() : '';
   };
 
   const formatAmount = (act: HandAction) => {
@@ -86,7 +97,7 @@ export const ReplayerActionTimeline: React.FC<ReplayerActionTimelineProps> = ({
           Action Timeline
         </span>
         <span className="text-[11px] sm:text-xs text-gray-400 font-mono ml-2 shrink-0">
-          {actions.length} decisions
+          {actions.length} steps
         </span>
       </div>
 
@@ -121,16 +132,20 @@ export const ReplayerActionTimeline: React.FC<ReplayerActionTimelineProps> = ({
                 {streetActions.map(({ action, globalIndex }) => {
                   const isActive = globalIndex === currentActionIndex;
                   const isPast = globalIndex <= currentActionIndex;
+                  const isDealerDeal = action.playerName === 'Dealer';
                   const amtStr = formatAmount(action);
+                  const dealCardsText = isDealerDeal ? getDealCardSummary(action) : '';
 
                   return (
                     <div
                       key={action.id}
                       onClick={() => onSelectAction(globalIndex)}
-                      title={`${action.description}${amtStr ? ` · ${formatAmountTooltip(action)}` : ''} · Pot: ${formatPotFull(action.potAfter)}`}
+                      title={`${prettifyDealDescription(action.description)}${amtStr ? ` · ${formatAmountTooltip(action)}` : ''} · Pot: ${formatPotFull(action.potAfter)}`}
                       className={`px-2 py-1.5 rounded-lg cursor-pointer transition-all flex items-center justify-between gap-1.5 text-xs group whitespace-nowrap overflow-hidden ${
                         isActive
-                          ? 'bg-[#202533] border border-primary/60 text-white shadow-sm ring-1 ring-primary/30'
+                          ? isDealerDeal
+                            ? 'bg-indigo-950/60 border border-indigo-400/60 text-white shadow-sm ring-1 ring-indigo-400/30'
+                            : 'bg-[#202533] border border-primary/60 text-white shadow-sm ring-1 ring-primary/30'
                           : isPast
                           ? 'hover:bg-[#161922] text-gray-300'
                           : 'opacity-40 hover:opacity-75 text-gray-500'
@@ -139,12 +154,14 @@ export const ReplayerActionTimeline: React.FC<ReplayerActionTimelineProps> = ({
                       {/* Left: Position & Hero indicator & Action */}
                       <div className="flex items-center space-x-1.5 min-w-0 overflow-hidden">
                         {/* Active dot */}
-                        <span className={`w-1.5 h-1.5 shrink-0 rounded-full ${isActive ? 'bg-primary' : 'bg-transparent'}`} />
+                        <span className={`w-1.5 h-1.5 shrink-0 rounded-full ${isActive ? (isDealerDeal ? 'bg-indigo-400' : 'bg-primary') : 'bg-transparent'}`} />
 
                         {/* Position badge */}
-                        <span className="font-mono font-bold text-[11px] text-gray-300 w-7 shrink-0">
-                          {action.playerName === 'Dealer' ? '—' : action.playerPosition}
-                        </span>
+                        {!isDealerDeal && (
+                          <span className="font-mono font-bold text-[11px] text-gray-300 w-7 shrink-0">
+                            {action.playerPosition}
+                          </span>
+                        )}
 
                         {/* Hero indicator */}
                         {action.isHero && (
@@ -157,6 +174,7 @@ export const ReplayerActionTimeline: React.FC<ReplayerActionTimelineProps> = ({
                         <div className="flex items-center space-x-1 shrink-0">
                           {getActionIcon(action)}
                           <span className={`font-bold capitalize text-xs ${
+                            isDealerDeal ? 'text-indigo-300' :
                             action.actionType === 'bet' ? 'text-primary' :
                             action.actionType === 'raise' ? 'text-red-400' :
                             action.actionType === 'call' ? 'text-emerald-400' :
@@ -164,7 +182,7 @@ export const ReplayerActionTimeline: React.FC<ReplayerActionTimelineProps> = ({
                             action.actionType === 'showdown' ? 'text-amber-300' :
                             action.actionType === 'fold' ? 'text-gray-500' : 'text-gray-200'
                           }`}>
-                            {action.playerName === 'Dealer'
+                            {isDealerDeal
                               ? `Deal ${action.street}`
                               : action.actionType === 'showdown'
                               ? 'Showdown'
@@ -176,12 +194,16 @@ export const ReplayerActionTimeline: React.FC<ReplayerActionTimelineProps> = ({
                           </span>
                         </div>
 
-                        {/* Amount */}
-                        {amtStr && (
+                        {/* Deal cards or Amount */}
+                        {isDealerDeal && dealCardsText ? (
+                          <span className="font-mono font-bold text-white text-[11px] truncate">
+                            {dealCardsText}
+                          </span>
+                        ) : amtStr ? (
                           <span className="font-mono font-black text-white text-[11.5px] shrink-0">
                             {amtStr}
                           </span>
-                        )}
+                        ) : null}
                       </div>
 
                       {/* Right: Running Pot */}

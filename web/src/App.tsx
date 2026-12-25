@@ -27,6 +27,7 @@ import {
 } from './utils/storage';
 import { RangePreset } from './utils/rangeMatrixUtils';
 import { evaluateShowdownResult, normalizeWinnersList } from './utils/showdownEvaluator';
+import { ensureStreetDealActions } from './utils/replayerTimeline';
 import { SAMPLE_HANDS } from './data/sampleHands';
 import { TableMateDashboardView } from './components/TableMateDashboardView';
 import { HandLibraryView } from './components/HandLibraryView';
@@ -95,68 +96,13 @@ function normalizeHandRecord(hand: HandRecord): { hand: HandRecord; changed: boo
     }
   }
 
-  // 2. Ensure flop, turn, river deal actions exist if board exists but actions only has preflop
-  const hasFlopAction = updated.actions.some(a => a.street === 'flop');
-  const hasTurnAction = updated.actions.some(a => a.street === 'turn');
-  const hasRiverAction = updated.actions.some(a => a.street === 'river');
+  // 2. Ensure dedicated Dealer deal steps exist before Flop, Turn, and River
   const runningPot = updated.actions[updated.actions.length - 1]?.potAfter || updated.totalPot;
   const bb = updated.bigBlind || 2;
 
-  if (updated.flop && !hasFlopAction) {
-    const firstPostFlopIdx = updated.actions.findIndex(a => a.street === 'turn' || a.street === 'river');
-    const insertIdx = firstPostFlopIdx >= 0 ? firstPostFlopIdx : updated.actions.length;
-    updated.actions.splice(insertIdx, 0, {
-      id: `act_deal_flop_${updated.id}`,
-      street: 'flop',
-      playerSeat: updated.heroSeat,
-      playerPosition: updated.heroPosition,
-      playerName: 'Dealer',
-      actionType: 'check',
-      amount: 0,
-      amountBB: 0,
-      potAfter: runningPot,
-      potAfterBB: Math.round((runningPot / bb) * 10) / 10,
-      isHero: false,
-      description: `Flop dealt: [${updated.flop[0].rank}${updated.flop[0].suit} ${updated.flop[1].rank}${updated.flop[1].suit} ${updated.flop[2].rank}${updated.flop[2].suit}]`
-    });
-    changed = true;
-  }
-
-  if (updated.turn && !hasTurnAction) {
-    const firstPostTurnIdx = updated.actions.findIndex(a => a.street === 'river');
-    const insertIdx = firstPostTurnIdx >= 0 ? firstPostTurnIdx : updated.actions.length;
-    updated.actions.splice(insertIdx, 0, {
-      id: `act_deal_turn_${updated.id}`,
-      street: 'turn',
-      playerSeat: updated.heroSeat,
-      playerPosition: updated.heroPosition,
-      playerName: 'Dealer',
-      actionType: 'check',
-      amount: 0,
-      amountBB: 0,
-      potAfter: runningPot,
-      potAfterBB: Math.round((runningPot / bb) * 10) / 10,
-      isHero: false,
-      description: `Turn dealt: [${updated.turn.rank}${updated.turn.suit}]`
-    });
-    changed = true;
-  }
-
-  if (updated.river && !hasRiverAction) {
-    updated.actions.push({
-      id: `act_deal_river_${updated.id}`,
-      street: 'river',
-      playerSeat: updated.heroSeat,
-      playerPosition: updated.heroPosition,
-      playerName: 'Dealer',
-      actionType: 'check',
-      amount: 0,
-      amountBB: 0,
-      potAfter: runningPot,
-      potAfterBB: Math.round((runningPot / bb) * 10) / 10,
-      isHero: false,
-      description: `River dealt: [${updated.river.rank}${updated.river.suit}]`
-    });
+  const dealNormalized = ensureStreetDealActions(updated);
+  if (dealNormalized.changed) {
+    updated.actions = dealNormalized.actions;
     changed = true;
   }
 

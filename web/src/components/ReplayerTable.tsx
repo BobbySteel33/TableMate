@@ -11,6 +11,7 @@ import {
 import { CardView } from './CardView';
 import { getAvatarForPlayer } from '../utils/avatarData';
 import { getPlayerColor, getCustomPlayerDisplayName, formatPlayerLabel } from '../utils/playerColors';
+import { prettifyDealDescription } from '../utils/replayerTimeline';
 import { FloatingRangeGrid, GridAnchorPosition } from './FloatingRangeGrid';
 import { AvatarPickerModal } from './AvatarPickerModal';
 import {
@@ -174,7 +175,9 @@ export const ReplayerTable: React.FC<ReplayerTableProps> = ({
   const playerStates: Record<number, { isFolded: boolean; currentBet: number; stack: number; lastAction?: string; isAllIn?: boolean }> = {};
 
   // Check which players participated in the hand (took any action or are Hero)
-  const playersWithActions = new Set(actions.map(a => a.playerSeat));
+  const playersWithActions = new Set(
+    actions.filter(a => a.playerName !== 'Dealer').map(a => a.playerSeat)
+  );
 
   for (const p of players) {
     const isParticipant = playersWithActions.has(p.seatNumber) || p.seatNumber === heroSeat;
@@ -191,13 +194,22 @@ export const ReplayerTable: React.FC<ReplayerTableProps> = ({
   let streetWagers: Record<number, number> = {};
 
   for (const act of activeActions) {
-    const pState = playerStates[act.playerSeat];
-    if (!pState) continue;
-
     if (act.street !== currentContributedStreet) {
       currentContributedStreet = act.street;
       streetWagers = {};
+      // Clear previous street's floating action badges when a new street is dealt
+      for (const st of Object.values(playerStates)) {
+        if (!st.isFolded) {
+          st.lastAction = undefined;
+        }
+      }
     }
+
+    // Dedicated Dealer deal steps (Flop / Turn / River dealt) should not mutate any player's seat state
+    if (act.playerName === 'Dealer') continue;
+
+    const pState = playerStates[act.playerSeat];
+    if (!pState) continue;
 
     const prevWager = streetWagers[act.playerSeat] || 0;
     let incremental = 0;
@@ -297,10 +309,11 @@ export const ReplayerTable: React.FC<ReplayerTableProps> = ({
   const remainingPlayer = activeUnfoldedPlayers[0];
 
   // Color-coded Center Action Pill under the pot:
-  // - Calls & Limps -> Green pill (including preflop limps)
+  // - Calls (including preflop limps) -> Green pill ("calls $X")
   // - Folds -> Red pill
   // - Checks -> Blue/Sky pill
   // - Bets / Raises / All-In -> Amber/Orange pill
+  // - Dealer (Flop/Turn/River dealt) -> Indigo/Slate pill
   const centerActionBanner = useMemo(() => {
     if (!currentAction) return null;
     const actingPlayer = players.find(p => p.seatNumber === currentAction.playerSeat);
@@ -318,9 +331,9 @@ export const ReplayerTable: React.FC<ReplayerTableProps> = ({
 
     if (currentAction.playerName === 'Dealer') {
       return {
-        text: currentAction.description,
-        toneClass: 'bg-[#161A24]/95 border-white/15 text-gray-300',
-        dotClass: 'bg-gray-400'
+        text: prettifyDealDescription(currentAction.description || `${currentStreet.toUpperCase()} dealt`),
+        toneClass: 'bg-[#151A2A]/95 border-indigo-400/60 text-indigo-200',
+        dotClass: 'bg-indigo-400'
       };
     }
 
@@ -333,9 +346,8 @@ export const ReplayerTable: React.FC<ReplayerTableProps> = ({
     }
 
     if (currentAction.actionType === 'call' || descLower.includes('limp')) {
-      const verb = descLower.includes('limp') ? 'limps' : 'calls';
       return {
-        text: amtDisplay ? `${actorLabel} ${verb} ${amtDisplay}` : `${actorLabel} ${verb}`,
+        text: amtDisplay ? `${actorLabel} calls ${amtDisplay}` : `${actorLabel} calls`,
         toneClass: 'bg-emerald-950/95 border-emerald-500/75 text-emerald-200',
         dotClass: 'bg-emerald-400'
       };
@@ -532,7 +544,9 @@ export const ReplayerTable: React.FC<ReplayerTableProps> = ({
               const pState = playerStates[player.seatNumber] || { isFolded: false, currentBet: 0, stack: player.chipStack };
               const isHero = player.seatNumber === heroSeat;
               const isSelected = selectedPlayerId === player.id;
-              const isCurrentTurn = currentAction?.playerSeat === player.seatNumber;
+              const isCurrentTurn =
+                currentAction?.playerName !== 'Dealer' &&
+                currentAction?.playerSeat === player.seatNumber;
               const seatPosStyle = getSeatPositionStyle(idx, players.length);
               const isButton = player.position === 'BTN';
               const playerColor = getPlayerColor(player, idx);
