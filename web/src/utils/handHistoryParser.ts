@@ -776,7 +776,9 @@ function mapLiveAliasToPosition(
     return tableSize === '9-max' ? 'UTG+2' : tableSize === '8-max' ? 'LJ' : 'HJ';
   }
   if (clean === 'MP' || clean === 'MP1') {
-    return tableSize === '6-max' ? 'HJ' : 'UTG+1';
+    if (tableSize === '9-max') return 'UTG+2';
+    if (tableSize === '6-max') return 'HJ';
+    return heroPos === 'UTG+1' ? 'LJ' : 'UTG+1';
   }
   if (clean === 'MP2' || clean === 'LJ' || clean === 'LOJACK') {
     return tableSize === '6-max' ? 'HJ' : 'LJ';
@@ -813,10 +815,13 @@ function parseLiveCashHand(
   const rawLines = text.split('\n').map(l => l.trim()).filter(Boolean);
   if (rawLines.length < 2) return null;
 
-  // 1. Stakes detection (e.g. "$1/$2", "2/5", "$5/$10")
+  // 1. Stakes detection (e.g. "$1/$2", "$2/$5", "1/2 NL") — never match "UTG+1 / 9♥"
   let sb = 1;
   let bb = 2;
-  const stakesMatch = text.match(/\$?(\d+(?:\.\d+)?)\s*\/\s*\$?(\d+(?:\.\d+)?)/);
+  const normalizedForStakes = normalizeCardEmojis(text);
+  const stakesMatch =
+    normalizedForStakes.match(/\$\s*(\d+(?:\.\d+)?)\s*\/\s*\$?\s*(\d+(?:\.\d+)?)(?![shdc])\b/i) ||
+    normalizedForStakes.match(/(?<![+\w])(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)(?=\s*(?:nl|nlh|plo|live|cash|cap|str|[-–—]|$))/im);
   if (stakesMatch) {
     sb = parseFloat(stakesMatch[1]);
     bb = parseFloat(stakesMatch[2]);
@@ -824,14 +829,27 @@ function parseLiveCashHand(
   const stakesStr = `$${sb}/$${bb}`;
 
   // 2. Detect table size from mentioned positions
-  const hasNineMaxPos = /\b(UTG\+2|UTG2|MP2)\b/i.test(text);
-  const hasEightMaxPos = /\b(UTG\+1|UTG1|LJ|LOJACK|MP|MP1)\b/i.test(text) && /\b(EP|UTG)\b/i.test(text);
+  // 9-max if UTG+2/MP2 appears OR if MP takes a non-fold action (or is listed in Villains) alongside UTG+1
+  const hasUtg1 = /\b(UTG\+1|UTG1|EP2)\b/i.test(text);
+  const hasMp = /\b(MP|MP1)\b/i.test(text);
+  const mpHasNonFoldRole =
+    hasMp &&
+    (/\b(MP|MP1)\s*(?:[:\-–—]|calls?|raises?|bets?|limps?|checks?|opens?|isos?|3[\s-]?bets?|4[\s-]?bets?|shoves?|jams?|all[\s-]?in|shows?)\b/i.test(
+      text
+    ));
+  const hasNineMaxPos =
+    /\b(UTG\+2|UTG2|MP2)\b/i.test(text) || (hasUtg1 && mpHasNonFoldRole);
+  const hasEightMaxPos =
+    /\b(UTG\+1|UTG1|LJ|LOJACK|MP|MP1)\b/i.test(text) && /\b(EP|UTG)\b/i.test(text);
   const tableSize: '6-max' | '8-max' | '9-max' = hasNineMaxPos
     ? '9-max'
     : hasEightMaxPos
     ? '8-max'
     : '6-max';
   const tablePositions = LIVE_TABLE_POSITIONS[tableSize];
+  // On 8-max tables where UTG+1 and LJ both exist, an extra "MP folds" from a 9-max template is a phantom seat and must NOT fold Hero/UTG+1 or LJ
+  const ignorePhantomMpFold =
+    tableSize === '8-max' && hasUtg1 && /\b(LJ|LOJACK)\b/i.test(text) && !mpHasNonFoldRole;
 
   // 3. Detect Hero position & Hero cards & Hero stack
   // Pattern A: "HJ / K♣️ 5♣️ / $170+" or ".UTG / A♥ Q♣ / $225"
@@ -1131,13 +1149,32 @@ function parseLiveCashHand(
       const m = token.match(actRegex);
       if (!m) continue;
 
+      const rawActorUpper = m[1].trim().toUpperCase();
+      const rest = m[2].trim();
+      const lower = rest.toLowerCase();
+      const isFoldToken = /\b(folds?|mucks?)\b/i.test(lower);
+
+      // Ignore phantom "MP folds" on 8-max tables where UTG+1 and LJ already occupy those seats
+      if (ignorePhantomMpFold && (rawActorUpper === 'MP' || rawActorUpper === 'MP1') && isFoldToken) {
+        continue;
+      }
+
       const actorPos = mapLiveAliasToPosition(m[1], tableSize, heroPos);
       if (!actorPos) continue;
       const player = playerByPos.get(actorPos);
       if (!player) continue;
 
-      const rest = m[2].trim();
-      const lower = rest.toLowerCase();
+      // Defensive guard: never let a different position alias (e.g. "MP") accidentally fold Hero
+      const isExplicitHeroActor =
+        rawActorUpper === 'HERO' ||
+        rawActorUpper === 'I' ||
+        rawActorUpper === 'ME' ||
+        rawActorUpper === 'YOU' ||
+        rawActorUpper === heroPos;
+      if (player.isHero && isFoldToken && !isExplicitHeroActor) {
+        continue;
+      }
+
       const isAllIn = /all[\s-]?in|shove|jam/i.test(lower);
 
       // Extract dollar or BB amount if present
