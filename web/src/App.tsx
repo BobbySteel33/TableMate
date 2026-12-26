@@ -42,7 +42,8 @@ import { FillHandDetailsModal } from './components/FillHandDetailsModal';
 import {
   fetchAndConvertTableMateData,
   mergeSyncedTableMateData,
-  syncEnrichedHandToSupabase
+  syncEnrichedHandToSupabase,
+  insertHandIntoSupabaseSession
 } from './utils/supabaseTableMateSync';
 import {
   LayoutDashboard,
@@ -404,17 +405,111 @@ export default function App() {
     setActiveView('replayer');
   };
 
-  // Import complete handler
-  const handleImportComplete = async (importedHands: HandRecord[], newSession: Session) => {
-    await saveMultipleHands(importedHands);
-    await saveSession(newSession);
-    setHands(prev => [...importedHands, ...prev]);
-    setSessions(prev => [newSession, ...prev]);
-    setActiveSessionId(newSession.id);
-    if (importedHands.length > 0) {
-      setSelectedHandId(importedHands[0].id);
+  // Import complete handler (supports adding directly into an existing session OR creating a new session)
+  const handleImportComplete = async (
+    importedHands: HandRecord[],
+    targetSession: Session,
+    isExistingSession = false,
+    rawText = ''
+  ) => {
+    const normalizedImported = importedHands.map(h => normalizeHandRecord(h).hand);
+
+    // If adding into a Table Mate cloud session, best-effort INSERT into Supabase so it syncs everywhere
+    const finalHands: HandRecord[] = [];
+    for (const h of normalizedImported) {
+      if (isExistingSession && targetSession.id.startsWith('tm_session_')) {
+        const createdUuid = await insertHandIntoSupabaseSession(
+          h,
+          targetSession.id,
+          rawText,
+          settings.supabaseUrl,
+          settings.supabaseAnonKey
+        );
+        if (createdUuid) {
+          finalHands.push({ ...h, id: `tm_${createdUuid}`, needsDetails: false });
+          continue;
+        }
+      }
+      finalHands.push({ ...h, needsDetails: false });
+    }
+
+    await saveMultipleHands(finalHands);
+    await saveSession(targetSession);
+    setHands(prev => [...finalHands, ...prev]);
+    if (isExistingSession) {
+      setSessions(prev => prev.map(s => (s.id === targetSession.id ? targetSession : s)));
+    } else {
+      setSessions(prev => [targetSession, ...prev]);
+    }
+    setActiveSessionId(targetSession.id);
+    if (finalHands.length > 0) {
+      setSelectedHandId(finalHands[0].id);
     }
     setActiveView('library');
+  };
+
+  // Move existing hands into another session (e.g. from Pasted Session into last night's Table Mate session)
+  const handleMoveHandsToSession = async (handIds: string[], targetSessionId: string) => {
+    const targetSession = sessions.find(s => s.id === targetSessionId);
+    if (!targetSession || handIds.length === 0) return;
+
+    const idSet = new Set(handIds);
+    const isTmTarget =
+      targetSession.id.startsWith('tm_session_') || targetSession.source === 'tablemate';
+
+    const updatedHandsToSave: HandRecord[] = [];
+    const oldIdsToRemove: string[] = [];
+    const replacementByOldId = new Map<string, HandRecord>();
+
+    for (const h of hands) {
+      if (!idSet.has(h.id)) continue;
+      let moved: HandRecord = {
+        ...h,
+        sessionId: targetSession.id,
+        sessionName: targetSession.name,
+        room: targetSession.room || h.room,
+        date: targetSession.date || h.date,
+        tags: isTmTarget
+          ? Array.from(new Set(['Table Mate', ...(h.tags || [])]))
+          : h.tags
+      };
+
+      // If moving a locally imported hand into a Table Mate cloud session, best-effort INSERT into Supabase
+      if (targetSession.id.startsWith('tm_session_') && !h.id.startsWith('tm_')) {
+        const createdUuid = await insertHandIntoSupabaseSession(
+          moved,
+          targetSession.id,
+          moved.notes || '',
+          settings.supabaseUrl,
+          settings.supabaseAnonKey
+        );
+        if (createdUuid) {
+          oldIdsToRemove.push(h.id);
+          moved = { ...moved, id: `tm_${createdUuid}`, needsDetails: false };
+        }
+      }
+
+      updatedHandsToSave.push(moved);
+      replacementByOldId.set(h.id, moved);
+    }
+
+    if (oldIdsToRemove.length > 0) {
+      await deleteHands(oldIdsToRemove).catch(() => {});
+    }
+    await saveMultipleHands(updatedHandsToSave);
+
+    const nextHands = hands.map(h => replacementByOldId.get(h.id) || h);
+    setHands(nextHands);
+
+    // Refresh live hand counts on sessions
+    const nextSessions = sessions.map(s => ({
+      ...s,
+      handCount: nextHands.filter(h => h.sessionId === s.id).length
+    }));
+    await saveMultipleSessions(nextSessions);
+    setSessions(nextSessions);
+
+    setActiveSessionId(targetSession.id);
   };
 
   // Spot selection from My Spots view
@@ -703,6 +798,7 @@ export default function App() {
             onSelectSession={setActiveSessionId}
             onSelectHand={handleSelectHand}
             onFillHandDetails={(h) => setHandToEnrich(h)}
+            onMoveHandsToSession={handleMoveHandsToSession}
             onDeleteHand={handleDeleteHand}
             onDeleteHands={handleDeleteHands}
             fourColorDeck={settings.fourColorDeck}
@@ -750,6 +846,8 @@ export default function App() {
         isOpen={isImporterOpen}
         onClose={() => setIsImporterOpen(false)}
         onImportComplete={handleImportComplete}
+        sessions={sessions}
+        defaultSessionId={activeSessionId}
         settings={settings}
       />
 

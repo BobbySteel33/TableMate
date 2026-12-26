@@ -16,7 +16,8 @@ import {
   Layers,
   ArrowUpDown,
   Mic,
-  FilePlus2
+  FilePlus2,
+  FolderInput
 } from 'lucide-react';
 
 interface HandLibraryViewProps {
@@ -26,6 +27,7 @@ interface HandLibraryViewProps {
   onSelectSession: (sessionId: string | null) => void;
   onSelectHand: (hand: HandRecord) => void;
   onFillHandDetails?: (hand: HandRecord) => void;
+  onMoveHandsToSession?: (handIds: string[], targetSessionId: string) => void;
   onDeleteHand: (handId: string) => void;
   onDeleteHands?: (handIds: string[]) => void;
   fourColorDeck: boolean;
@@ -41,6 +43,7 @@ export const HandLibraryView: React.FC<HandLibraryViewProps> = ({
   onSelectSession,
   onSelectHand,
   onFillHandDetails,
+  onMoveHandsToSession,
   onDeleteHand,
   onDeleteHands,
   fourColorDeck,
@@ -58,6 +61,7 @@ export const HandLibraryView: React.FC<HandLibraryViewProps> = ({
   const [sortField, setSortField] = useState<'date' | 'netResultBB' | 'totalPotBB'>('date');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
   const [selectedHandIds, setSelectedHandIds] = useState<Set<string>>(new Set());
+  const [moveTargetSessionId, setMoveTargetSessionId] = useState<string>('');
   const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
   const [handToDeleteSingle, setHandToDeleteSingle] = useState<HandRecord | null>(null);
 
@@ -243,11 +247,14 @@ export const HandLibraryView: React.FC<HandLibraryViewProps> = ({
               className="bg-[#181B24] border border-[#2B303E] rounded-lg px-3 py-1.5 text-xs text-gray-300 focus:outline-none focus:border-primary"
             >
               <option value="">All Sessions ({sessions.length})</option>
-              {sessions.map(s => (
-                <option key={s.id} value={s.id}>
-                  {s.name} ({s.handCount} hands · {s.netResultBB > 0 ? `+${s.netResultBB}` : s.netResultBB} BB)
-                </option>
-              ))}
+              {sessions.map(s => {
+                const liveCount = hands.filter(h => h.sessionId === s.id).length;
+                return (
+                  <option key={s.id} value={s.id}>
+                    {s.date} · {s.name} ({liveCount} {liveCount === 1 ? 'hand' : 'hands'} · {s.netResultBB > 0 ? `+${s.netResultBB}` : s.netResultBB} BB)
+                  </option>
+                );
+              })}
             </select>
 
             {onOpenVoiceHand && (
@@ -425,14 +432,46 @@ export const HandLibraryView: React.FC<HandLibraryViewProps> = ({
         
         {/* Bulk Action Bar when hands are selected */}
         {selectedHandIds.size > 0 && (
-          <div className="flex items-center justify-between px-4 py-2.5 bg-red-950/40 border border-red-500/40 rounded-xl mb-3 text-xs shadow-lg animate-in fade-in">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-[#161B29] border border-primary/40 rounded-xl mb-3 text-xs shadow-lg animate-in fade-in">
             <div className="flex items-center space-x-2.5">
-              <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
-              <span className="font-bold text-red-200">
+              <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
+              <span className="font-bold text-white">
                 {selectedHandIds.size} of {filteredHands.length} {selectedHandIds.size === 1 ? 'hand' : 'hands'} selected
               </span>
             </div>
-            <div className="flex items-center space-x-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {onMoveHandsToSession && sessions.length > 0 && (
+                <div className="flex items-center space-x-1.5 bg-[#0F121A] border border-[#2A3142] rounded-lg px-2 py-1">
+                  <FolderInput className="w-3.5 h-3.5 text-primary shrink-0" />
+                  <select
+                    value={moveTargetSessionId}
+                    onChange={e => setMoveTargetSessionId(e.target.value)}
+                    className="bg-transparent text-xs text-gray-200 focus:outline-none max-w-[220px]"
+                  >
+                    <option value="" className="bg-[#141720]">Move to session...</option>
+                    {sessions
+                      .filter(s => s.id !== activeSessionId)
+                      .map(s => (
+                        <option key={s.id} value={s.id} className="bg-[#141720]">
+                          {s.date} · {s.name} ({s.room})
+                        </option>
+                      ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={!moveTargetSessionId}
+                    onClick={() => {
+                      if (!moveTargetSessionId) return;
+                      onMoveHandsToSession(Array.from(selectedHandIds), moveTargetSessionId);
+                      setSelectedHandIds(new Set());
+                      setMoveTargetSessionId('');
+                    }}
+                    className="px-2.5 py-1 rounded bg-primary hover:bg-orange-600 disabled:opacity-40 text-white font-bold text-[11px] transition"
+                  >
+                    Move
+                  </button>
+                </div>
+              )}
               <button
                 onClick={toggleSelectAll}
                 className="px-2.5 py-1 text-gray-300 hover:text-white rounded hover:bg-white/5 transition text-xs font-medium"
@@ -443,14 +482,14 @@ export const HandLibraryView: React.FC<HandLibraryViewProps> = ({
                 onClick={() => setSelectedHandIds(new Set())}
                 className="px-2.5 py-1 text-gray-400 hover:text-white rounded hover:bg-white/5 transition text-xs font-medium"
               >
-                Clear Selection
+                Clear
               </button>
               <button
                 onClick={() => setIsConfirmDeleteOpen(true)}
                 className="flex items-center space-x-1.5 px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white font-bold rounded-lg transition shadow-md"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                <span>Delete Selected ({selectedHandIds.size})</span>
+                <span>Delete ({selectedHandIds.size})</span>
               </button>
             </div>
           </div>

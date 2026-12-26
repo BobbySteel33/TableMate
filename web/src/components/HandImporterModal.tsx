@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { HandRecord, Session } from '../types/poker';
 import { parseHandHistoryFile, parseZipArchive, TableSizeOption } from '../utils/handHistoryParser';
 import { parseSpokenHandWithGemini } from '../utils/geminiHandParser';
@@ -8,7 +8,9 @@ import { Upload, FileText, Archive, CheckCircle, AlertCircle, X, Sparkles, Loade
 interface HandImporterModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onImportComplete: (hands: HandRecord[], session: Session) => void;
+  onImportComplete: (hands: HandRecord[], session: Session, isExistingSession?: boolean, rawText?: string) => void;
+  sessions?: Session[];
+  defaultSessionId?: string | null;
   settings?: AppSettings;
 }
 
@@ -16,21 +18,63 @@ export const HandImporterModal: React.FC<HandImporterModalProps> = ({
   isOpen,
   onClose,
   onImportComplete,
+  sessions = [],
+  defaultSessionId = null,
   settings
 }) => {
   const [pasteText, setPasteText] = useState('');
+  const [targetSessionId, setTargetSessionId] = useState<string>(defaultSessionId || '__NEW__');
   const [sessionName, setSessionName] = useState('');
   const [venue, setVenue] = useState('PokerStars');
-  const [stakes, setStakes] = useState('$1/$2');
   const [tableSizeChoice, setTableSizeChoice] = useState<TableSizeOption>('auto');
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
 
+  useEffect(() => {
+    if (isOpen) {
+      setTargetSessionId(defaultSessionId || '__NEW__');
+      setStatusMessage(null);
+      setErrorMessage(null);
+    }
+  }, [isOpen, defaultSessionId]);
+
   if (!isOpen) return null;
 
   const defaultLiveTableSize = settings?.defaultLiveTableSize || '8-max';
   const parseOpts = { tableSizeOverride: tableSizeChoice, defaultLiveTableSize };
+  const selectedExistingSession =
+    targetSessionId !== '__NEW__' ? sessions.find(s => s.id === targetSessionId) || null : null;
+
+  const attachHandsToTarget = (
+    rawHands: HandRecord[],
+    fallbackSession: Session
+  ): { hands: HandRecord[]; session: Session; isExisting: boolean } => {
+    if (!selectedExistingSession) {
+      return { hands: rawHands, session: fallbackSession, isExisting: false };
+    }
+    const isTmSession =
+      selectedExistingSession.id.startsWith('tm_session_') ||
+      selectedExistingSession.source === 'tablemate';
+
+    const attachedHands: HandRecord[] = rawHands.map((h, idx) => ({
+      ...h,
+      id: `${h.id}_${Date.now()}_${idx}`,
+      sessionId: selectedExistingSession.id,
+      sessionName: selectedExistingSession.name,
+      room: selectedExistingSession.room || h.room,
+      date: selectedExistingSession.date || h.date,
+      tags: isTmSession
+        ? Array.from(new Set(['Table Mate', ...(h.tags || [])]))
+        : h.tags
+    }));
+
+    const updatedSession: Session = {
+      ...selectedExistingSession,
+      handCount: (selectedExistingSession.handCount || 0) + attachedHands.length
+    };
+    return { hands: attachedHands, session: updatedSession, isExisting: true };
+  };
 
   // Handle file drop or selection
   const handleFileUpload = async (files: FileList | null) => {
@@ -43,7 +87,6 @@ export const HandImporterModal: React.FC<HandImporterModalProps> = ({
 
     try {
       if (file.name.endsWith('.zip')) {
-        // Zip archive with JSZip
         setStatusMessage(`Unpacking ZIP archive: ${file.name}...`);
         const sessionResults = await parseZipArchive(file, parseOpts);
         if (sessionResults.length === 0) {
@@ -52,7 +95,6 @@ export const HandImporterModal: React.FC<HandImporterModalProps> = ({
           return;
         }
 
-        // Aggregate hands
         const allHands: HandRecord[] = [];
         let combinedNetBB = 0;
         let combinedNetUSD = 0;
@@ -74,24 +116,28 @@ export const HandImporterModal: React.FC<HandImporterModalProps> = ({
           netResultUSD: Math.round(combinedNetUSD * 100) / 100
         };
 
-        setStatusMessage(`Successfully parsed ${allHands.length} hands across ${sessionResults.length} session files!`);
+        const finalPkg = attachHandsToTarget(allHands, masterSession);
+        setStatusMessage(`Successfully parsed ${finalPkg.hands.length} hands!`);
         setTimeout(() => {
-          onImportComplete(allHands, masterSession);
+          onImportComplete(finalPkg.hands, finalPkg.session, finalPkg.isExisting);
           onClose();
         }, 600);
       } else {
-        // Text file
         const text = await file.text();
-        const parsed = parseHandHistoryFile(text, sessionName || file.name, venue, parseOpts);
+        const effectiveVenue = selectedExistingSession?.room || venue;
+        const parsed = parseHandHistoryFile(text, sessionName || file.name, effectiveVenue, parseOpts);
         if (parsed.hands.length === 0) {
           setErrorMessage('Could not detect any valid hands in file. Check format.');
           setIsProcessing(false);
           return;
         }
 
-        setStatusMessage(`Successfully imported ${parsed.hands.length} hands!`);
+        const finalPkg = attachHandsToTarget(parsed.hands, parsed.session);
+        setStatusMessage(
+          `Imported ${finalPkg.hands.length} hand${finalPkg.hands.length > 1 ? 's' : ''} into ${finalPkg.session.name}!`
+        );
         setTimeout(() => {
-          onImportComplete(parsed.hands, parsed.session);
+          onImportComplete(finalPkg.hands, finalPkg.session, finalPkg.isExisting, text);
           onClose();
         }, 500);
       }
@@ -114,18 +160,23 @@ export const HandImporterModal: React.FC<HandImporterModalProps> = ({
     setErrorMessage(null);
 
     try {
-      const parsed = parseHandHistoryFile(pasteText, sessionName || 'Pasted Session', venue, parseOpts);
+      const effectiveVenue = selectedExistingSession?.room || venue;
+      const parsed = parseHandHistoryFile(pasteText, sessionName || 'Pasted Session', effectiveVenue, parseOpts);
       if (parsed.hands.length === 0) {
         setErrorMessage('Could not detect valid hands in pasted text. Please verify formatting or try Smart AI Parse.');
         setIsProcessing(false);
         return;
       }
 
-      setStatusMessage(`Successfully imported ${parsed.hands.length} hand${parsed.hands.length > 1 ? 's' : ''}!`);
+      const finalPkg = attachHandsToTarget(parsed.hands, parsed.session);
+      setStatusMessage(
+        `Added ${finalPkg.hands.length} hand${finalPkg.hands.length > 1 ? 's' : ''} to ${finalPkg.session.name}!`
+      );
       setTimeout(() => {
-        onImportComplete(parsed.hands, parsed.session);
+        onImportComplete(finalPkg.hands, finalPkg.session, finalPkg.isExisting, pasteText);
+        setPasteText('');
         onClose();
-      }, 500);
+      }, 450);
     } catch (err: any) {
       setErrorMessage(`Parse error: ${err.message}`);
     } finally {
@@ -157,7 +208,9 @@ export const HandImporterModal: React.FC<HandImporterModalProps> = ({
         tableSizeChoice,
         defaultLiveTableSize
       );
-      if (venue && venue !== 'PokerStars') {
+      if (selectedExistingSession) {
+        hand.room = selectedExistingSession.room;
+      } else if (venue && venue !== 'PokerStars') {
         hand.room = venue;
       }
       const sId = `ai_import_${Date.now()}`;
@@ -176,9 +229,11 @@ export const HandImporterModal: React.FC<HandImporterModalProps> = ({
         netResultUSD: hand.netResult
       };
 
-      setStatusMessage(`Parsed with ${modelUsed}! Launching hand...`);
+      const finalPkg = attachHandsToTarget([hand], newSession);
+      setStatusMessage(`Parsed with ${modelUsed}! Adding to ${finalPkg.session.name}...`);
       setTimeout(() => {
-        onImportComplete([hand], newSession);
+        onImportComplete(finalPkg.hands, finalPkg.session, finalPkg.isExisting, pasteText);
+        setPasteText('');
         onClose();
       }, 400);
     } catch (err: any) {
@@ -201,7 +256,7 @@ export const HandImporterModal: React.FC<HandImporterModalProps> = ({
             </div>
             <div>
               <h2 className="text-sm font-bold text-white">Import Hand Histories & Sessions</h2>
-              <p className="text-[11px] text-gray-400">Supports PokerStars .txt files, multi-hand logs, .zip archives, & live cash logs</p>
+              <p className="text-[11px] text-gray-400">Add to an existing session or start a new one (Live Cash logs, PokerStars .txt, or .zip)</p>
             </div>
           </div>
 
@@ -211,41 +266,62 @@ export const HandImporterModal: React.FC<HandImporterModalProps> = ({
         </div>
 
         {/* Form Body */}
-        <div className="p-6 space-y-5 overflow-y-auto max-h-[80vh]">
-          
-          {/* Session Metadata Controls */}
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="text-[11px] font-bold uppercase tracking-wider text-gray-400 block mb-1">
-                Session Name (Optional)
-              </label>
-              <input
-                type="text"
-                placeholder="e.g. Seminole $1/$2 Saturday Grind"
-                value={sessionName}
-                onChange={e => setSessionName(e.target.value)}
-                className="w-full bg-[#161922] border border-[#2B303E] rounded-lg px-3 py-2 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-primary"
-              />
-            </div>
+        <div className="p-6 space-y-4 overflow-y-auto max-h-[80vh]">
 
-            <div>
-              <label className="text-[11px] font-bold uppercase tracking-wider text-gray-400 block mb-1">
-                Venue / Room
-              </label>
-              <select
-                value={venue}
-                onChange={e => setVenue(e.target.value)}
-                className="w-full bg-[#161922] border border-[#2B303E] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-primary"
-              >
-                <option value="PokerStars">PokerStars Online</option>
-                <option value="Seminole Hard Rock Hollywood">Seminole Hard Rock Hollywood</option>
-                <option value="PBKC (Palm Beach Kennel Club)">PBKC (Palm Beach Kennel Club)</option>
-                <option value="Borgata Hotel Casino">Borgata Hotel Casino</option>
-                <option value="Bellagio Las Vegas">Bellagio Las Vegas</option>
-                <option value="Live Cash Game">General Live Cash Game</option>
-              </select>
-            </div>
+          {/* Target Session Picker */}
+          <div>
+            <label className="text-[11px] font-bold uppercase tracking-wider text-gray-400 block mb-1">
+              Save Into Session
+            </label>
+            <select
+              value={targetSessionId}
+              onChange={e => setTargetSessionId(e.target.value)}
+              className="w-full bg-[#161922] border border-primary/50 rounded-lg px-3 py-2 text-xs font-semibold text-white focus:outline-none focus:border-primary"
+            >
+              <option value="__NEW__">+ Create New Session</option>
+              {sessions.map(s => (
+                <option key={s.id} value={s.id}>
+                  {s.date} · {s.name} ({s.room} · {s.stakes})
+                </option>
+              ))}
+            </select>
           </div>
+          
+          {/* Session Metadata Controls (shown when creating a new session) */}
+          {!selectedExistingSession && (
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="text-[11px] font-bold uppercase tracking-wider text-gray-400 block mb-1">
+                  New Session Name (Optional)
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Seminole $1/$2 Saturday Grind"
+                  value={sessionName}
+                  onChange={e => setSessionName(e.target.value)}
+                  className="w-full bg-[#161922] border border-[#2B303E] rounded-lg px-3 py-2 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-primary"
+                />
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold uppercase tracking-wider text-gray-400 block mb-1">
+                  Venue / Room
+                </label>
+                <select
+                  value={venue}
+                  onChange={e => setVenue(e.target.value)}
+                  className="w-full bg-[#161922] border border-[#2B303E] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-primary"
+                >
+                  <option value="PokerStars">PokerStars Online</option>
+                  <option value="Seminole Hard Rock Hollywood">Seminole Hard Rock Hollywood</option>
+                  <option value="PBKC (Palm Beach Kennel Club)">PBKC (Palm Beach Kennel Club)</option>
+                  <option value="Borgata Hotel Casino">Borgata Hotel Casino</option>
+                  <option value="Bellagio Las Vegas">Bellagio Las Vegas</option>
+                  <option value="Live Cash Game">General Live Cash Game</option>
+                </select>
+              </div>
+            </div>
+          )}
 
           {/* Table Size Selector */}
           <div className="flex flex-wrap items-center justify-between gap-2 bg-[#161922] border border-[#252B39] rounded-xl px-3.5 py-2">

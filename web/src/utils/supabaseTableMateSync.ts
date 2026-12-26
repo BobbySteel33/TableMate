@@ -913,6 +913,85 @@ export async function syncEnrichedHandToSupabase(
 }
 
 /**
+ * Best-effort cloud INSERT when a user adds or moves a hand into an existing Table Mate cloud session.
+ * Returns the created Supabase row UUID so the local hand can adopt `tm_<uuid>` and stay deduplicated.
+ */
+export async function insertHandIntoSupabaseSession(
+  hand: HandRecord,
+  targetSessionId: string,
+  rawFullHistoryText = '',
+  supabaseUrl = DEFAULT_SUPABASE_URL,
+  supabaseAnonKey = DEFAULT_SUPABASE_ANON_KEY
+): Promise<string | null> {
+  if (!targetSessionId.startsWith('tm_session_')) return null;
+  const sessionUuid = targetSessionId.replace(/^tm_session_/, '');
+  const cleanUrl = (supabaseUrl || DEFAULT_SUPABASE_URL).replace(/\/+$/, '');
+  const cleanKey = (supabaseAnonKey || DEFAULT_SUPABASE_ANON_KEY).trim();
+  if (!cleanUrl || !cleanKey || !sessionUuid) return null;
+
+  const suitSym = (s: Suit) => (s === 's' ? '♠' : s === 'h' ? '♥' : s === 'd' ? '♦' : '♣');
+  const heroCardsStr = `${hand.heroCards[0].rank}${suitSym(hand.heroCards[0].suit)} ${hand.heroCards[1].rank}${suitSym(hand.heroCards[1].suit)}`;
+
+  const streetSummary = (street: 'preflop' | 'flop' | 'turn' | 'river') => {
+    const acts = hand.actions.filter(a => a.street === street && a.playerName !== 'Dealer');
+    return acts.map(a => a.description).join(' / ');
+  };
+
+  const flopPrefix = hand.flop
+    ? `Flop ${hand.flop.map(c => `${c.rank}${c.suit}`).join(' ')}. `
+    : '';
+  const turnPrefix = hand.turn ? `Turn ${hand.turn.rank}${hand.turn.suit}. ` : '';
+  const riverPrefix = hand.river ? `River ${hand.river.rank}${hand.river.suit}. ` : '';
+
+  const outcomeStr = hand.tags?.includes('Whiffed')
+    ? 'whiffed'
+    : hand.won
+    ? hand.board.length === 0
+      ? 'wonPreflop'
+      : 'won'
+    : 'lost';
+
+  const payload: Record<string, unknown> = {
+    session_id: sessionUuid,
+    tag: `${hand.heroCards[0].rank}${hand.heroCards[1].rank} ${hand.heroPosition}`,
+    hero_position: hand.heroPosition,
+    hero_cards: heroCardsStr,
+    headline: (rawFullHistoryText || hand.notes || `${heroCardsStr} ${hand.heroPosition}`).trim().slice(0, 2000),
+    pot_size: hand.totalPot,
+    profit_loss: hand.netResult,
+    effective_stacks: `$${Math.round(hand.effectiveStack)}`,
+    preflop_action: streetSummary('preflop') || null,
+    flop_action: flopPrefix || streetSummary('flop') ? `${flopPrefix}${streetSummary('flop')}`.trim() : null,
+    turn_action: turnPrefix || streetSummary('turn') ? `${turnPrefix}${streetSummary('turn')}`.trim() : null,
+    river_action: riverPrefix || streetSummary('river') ? `${riverPrefix}${streetSummary('river')}`.trim() : null,
+    hand_notes: hand.notes || null,
+    outcome: outcomeStr,
+    vpip: hand.vpip ?? true,
+    pfr: hand.pfr ?? false
+  };
+
+  try {
+    const res = await fetch(`${cleanUrl}/rest/v1/hands`, {
+      method: 'POST',
+      headers: {
+        apikey: cleanKey,
+        Authorization: `Bearer ${cleanKey}`,
+        'Content-Type': 'application/json',
+        Prefer: 'return=representation'
+      },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) return null;
+    const rows = await res.json();
+    const createdId = Array.isArray(rows) ? rows[0]?.id : rows?.id;
+    return typeof createdId === 'string' && createdId.length > 0 ? createdId : null;
+  } catch (err) {
+    console.warn('Could not INSERT hand into Supabase session (saved locally in IndexedDB):', err);
+    return null;
+  }
+}
+
+/**
  * Merge newly synced Table Mate sessions & hands with local IndexedDB records.
  * Preserves local non-TableMate records AND preserves any user-enriched full hand histories,
  * study ranges, scores, analyzed flags, and extra notes/tags on previously synced Table Mate hands.

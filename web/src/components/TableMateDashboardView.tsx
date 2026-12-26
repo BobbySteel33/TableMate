@@ -101,7 +101,13 @@ export const TableMateDashboardView: React.FC<TableMateDashboardViewProps> = ({
   );
 
   const tmHands = useMemo(
-    () => hands.filter(h => h.id.startsWith('tm_') || h.tags?.includes('Table Mate')),
+    () =>
+      hands.filter(
+        h =>
+          h.id.startsWith('tm_') ||
+          h.sessionId.startsWith('tm_session_') ||
+          h.tags?.includes('Table Mate')
+      ),
     [hands]
   );
 
