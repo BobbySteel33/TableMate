@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { HandRecord } from '../types/poker';
 import { AppSettings } from '../utils/storage';
-import { parseSingleHand } from '../utils/handHistoryParser';
+import { parseSingleHand, TableSizeOption } from '../utils/handHistoryParser';
 import {
   GEMINI_MODELS,
   normalizeGeminiModel,
@@ -45,6 +45,7 @@ export const FillHandDetailsModal: React.FC<FillHandDetailsModalProps> = ({
   onSaveEnrichedHand
 }) => {
   const [activeTab, setActiveTab] = useState<'paste' | 'voice'>('paste');
+  const [tableSizeChoice, setTableSizeChoice] = useState<TableSizeOption>('auto');
 
   // Paste Hand History tab state
   const [pastedText, setPastedText] = useState('');
@@ -77,6 +78,7 @@ export const FillHandDetailsModal: React.FC<FillHandDetailsModalProps> = ({
 
   useEffect(() => {
     if (isOpen && hand) {
+      setTableSizeChoice('auto');
       setPastedText('');
       setPasteError(null);
       setTranscript('');
@@ -228,6 +230,8 @@ export const FillHandDetailsModal: React.FC<FillHandDetailsModalProps> = ({
     };
   };
 
+  const defaultLiveTableSize = settings.defaultLiveTableSize || '8-max';
+
   const handleParsePastedHand = () => {
     setPasteError(null);
     const clean = pastedText.trim();
@@ -237,7 +241,14 @@ export const FillHandDetailsModal: React.FC<FillHandDetailsModalProps> = ({
     }
 
     try {
-      const parsed = parseSingleHand(clean, hand.sessionId, hand.sessionName, 1, hand.room || 'Live Cash');
+      const parsed = parseSingleHand(
+        clean,
+        hand.sessionId,
+        hand.sessionName,
+        1,
+        hand.room || 'Live Cash',
+        { tableSizeOverride: tableSizeChoice, defaultLiveTableSize }
+      );
       if (!parsed || !parsed.players || parsed.players.length < 2 || !parsed.actions || parsed.actions.length < 2) {
         setPasteError(
           'Could not parse enough street actions from that text. Try pasting a Live Cash / PokerStars hand history, or switch to the AI Voice / Dictate tab to parse natural language!'
@@ -308,7 +319,9 @@ export const FillHandDetailsModal: React.FC<FillHandDetailsModalProps> = ({
         cleanTranscript,
         activeKey,
         modelInput,
-        contextHint
+        contextHint,
+        tableSizeChoice,
+        defaultLiveTableSize
       );
 
       const merged = mergeParsedIntoExistingHand(parsed, cleanTranscript);
@@ -379,34 +392,58 @@ export const FillHandDetailsModal: React.FC<FillHandDetailsModalProps> = ({
           <span className="text-[11px] font-mono text-gray-400">{hand.date}</span>
         </div>
 
-        {/* Mode Tabs */}
-        <div className="px-6 pt-4 pb-2 flex items-center space-x-2 shrink-0">
-          <button
-            onClick={() => {
-              stopRecording();
-              setActiveTab('paste');
-            }}
-            className={`flex-1 flex items-center justify-center space-x-2 py-2.5 px-4 rounded-xl text-xs font-bold border transition ${
-              activeTab === 'paste'
-                ? 'bg-primary/15 border-primary text-primary'
-                : 'bg-[#171A24] border-[#262C3B] text-gray-400 hover:text-white'
-            }`}
-          >
-            <ClipboardPaste className="w-4 h-4" />
-            <span>Paste Single Hand History</span>
-          </button>
+        {/* Mode Tabs & Table Size Pill Bar */}
+        <div className="px-6 pt-4 pb-2 space-y-2.5 shrink-0">
+          <div className="flex items-center space-x-2">
+            <button
+              onClick={() => {
+                stopRecording();
+                setActiveTab('paste');
+              }}
+              className={`flex-1 flex items-center justify-center space-x-2 py-2.5 px-4 rounded-xl text-xs font-bold border transition ${
+                activeTab === 'paste'
+                  ? 'bg-primary/15 border-primary text-primary'
+                  : 'bg-[#171A24] border-[#262C3B] text-gray-400 hover:text-white'
+              }`}
+            >
+              <ClipboardPaste className="w-4 h-4" />
+              <span>Paste Single Hand History</span>
+            </button>
 
-          <button
-            onClick={() => setActiveTab('voice')}
-            className={`flex-1 flex items-center justify-center space-x-2 py-2.5 px-4 rounded-xl text-xs font-bold border transition ${
-              activeTab === 'voice'
-                ? 'bg-amber-500/15 border-amber-500 text-amber-300'
-                : 'bg-[#171A24] border-[#262C3B] text-gray-400 hover:text-white'
-            }`}
-          >
-            <Mic className="w-4 h-4" />
-            <span>Talk / Dictate with AI (Gemini)</span>
-          </button>
+            <button
+              onClick={() => setActiveTab('voice')}
+              className={`flex-1 flex items-center justify-center space-x-2 py-2.5 px-4 rounded-xl text-xs font-bold border transition ${
+                activeTab === 'voice'
+                  ? 'bg-amber-500/15 border-amber-500 text-amber-300'
+                  : 'bg-[#171A24] border-[#262C3B] text-gray-400 hover:text-white'
+              }`}
+            >
+              <Mic className="w-4 h-4" />
+              <span>Talk / Dictate with AI (Gemini)</span>
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-[#161923] border border-[#252B39] rounded-xl px-3.5 py-1.5">
+            <span className="text-[10.5px] font-bold uppercase tracking-wider text-gray-400">
+              Table Size
+            </span>
+            <div className="flex items-center bg-[#0F1117] p-0.5 rounded-lg border border-[#262C3B] text-[11px]">
+              {(['auto', '6-max', '7-max', '8-max', '9-max'] as TableSizeOption[]).map(opt => (
+                <button
+                  key={opt}
+                  type="button"
+                  onClick={() => setTableSizeChoice(opt)}
+                  className={`px-2.5 py-0.5 rounded-md font-mono font-bold transition ${
+                    tableSizeChoice === opt
+                      ? 'bg-primary text-white shadow-sm'
+                      : 'text-gray-400 hover:text-white'
+                  }`}
+                >
+                  {opt === 'auto' ? `Auto (${defaultLiveTableSize})` : opt}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
 
         {/* Body */}

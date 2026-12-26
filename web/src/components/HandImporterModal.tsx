@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { HandRecord, Session } from '../types/poker';
-import { parseHandHistoryFile, parseZipArchive } from '../utils/handHistoryParser';
+import { parseHandHistoryFile, parseZipArchive, TableSizeOption } from '../utils/handHistoryParser';
 import { parseSpokenHandWithGemini } from '../utils/geminiHandParser';
 import { AppSettings } from '../utils/storage';
 import { Upload, FileText, Archive, CheckCircle, AlertCircle, X, Sparkles, Loader2 } from 'lucide-react';
@@ -22,11 +22,15 @@ export const HandImporterModal: React.FC<HandImporterModalProps> = ({
   const [sessionName, setSessionName] = useState('');
   const [venue, setVenue] = useState('PokerStars');
   const [stakes, setStakes] = useState('$1/$2');
+  const [tableSizeChoice, setTableSizeChoice] = useState<TableSizeOption>('auto');
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
 
   if (!isOpen) return null;
+
+  const defaultLiveTableSize = settings?.defaultLiveTableSize || '8-max';
+  const parseOpts = { tableSizeOverride: tableSizeChoice, defaultLiveTableSize };
 
   // Handle file drop or selection
   const handleFileUpload = async (files: FileList | null) => {
@@ -41,7 +45,7 @@ export const HandImporterModal: React.FC<HandImporterModalProps> = ({
       if (file.name.endsWith('.zip')) {
         // Zip archive with JSZip
         setStatusMessage(`Unpacking ZIP archive: ${file.name}...`);
-        const sessionResults = await parseZipArchive(file);
+        const sessionResults = await parseZipArchive(file, parseOpts);
         if (sessionResults.length === 0) {
           setErrorMessage('No valid .txt hand history files found inside ZIP archive.');
           setIsProcessing(false);
@@ -78,7 +82,7 @@ export const HandImporterModal: React.FC<HandImporterModalProps> = ({
       } else {
         // Text file
         const text = await file.text();
-        const parsed = parseHandHistoryFile(text, sessionName || file.name, venue);
+        const parsed = parseHandHistoryFile(text, sessionName || file.name, venue, parseOpts);
         if (parsed.hands.length === 0) {
           setErrorMessage('Could not detect any valid hands in file. Check format.');
           setIsProcessing(false);
@@ -110,7 +114,7 @@ export const HandImporterModal: React.FC<HandImporterModalProps> = ({
     setErrorMessage(null);
 
     try {
-      const parsed = parseHandHistoryFile(pasteText, sessionName || 'Pasted Session', venue);
+      const parsed = parseHandHistoryFile(pasteText, sessionName || 'Pasted Session', venue, parseOpts);
       if (parsed.hands.length === 0) {
         setErrorMessage('Could not detect valid hands in pasted text. Please verify formatting or try Smart AI Parse.');
         setIsProcessing(false);
@@ -149,7 +153,9 @@ export const HandImporterModal: React.FC<HandImporterModalProps> = ({
         pasteText,
         settings.geminiApiKey,
         settings.geminiModel,
-        settings.geminiCustomPrompt
+        settings.geminiCustomPrompt,
+        tableSizeChoice,
+        defaultLiveTableSize
       );
       if (venue && venue !== 'PokerStars') {
         hand.room = venue;
@@ -238,6 +244,29 @@ export const HandImporterModal: React.FC<HandImporterModalProps> = ({
                 <option value="Bellagio Las Vegas">Bellagio Las Vegas</option>
                 <option value="Live Cash Game">General Live Cash Game</option>
               </select>
+            </div>
+          </div>
+
+          {/* Table Size Selector */}
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-[#161922] border border-[#252B39] rounded-xl px-3.5 py-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400">
+              Table Size
+            </span>
+            <div className="flex items-center bg-[#0F1117] p-0.5 rounded-lg border border-[#262C3B] text-[11px]">
+              {(['auto', '6-max', '7-max', '8-max', '9-max'] as TableSizeOption[]).map(opt => (
+                <button
+                  key={opt}
+                  type="button"
+                  onClick={() => setTableSizeChoice(opt)}
+                  className={`px-2.5 py-1 rounded-md font-mono font-bold transition ${
+                    tableSizeChoice === opt
+                      ? 'bg-primary text-white shadow-sm'
+                      : 'text-gray-400 hover:text-white'
+                  }`}
+                >
+                  {opt === 'auto' ? `Auto (${defaultLiveTableSize})` : opt}
+                </button>
+              ))}
             </div>
           </div>
 

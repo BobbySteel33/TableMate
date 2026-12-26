@@ -176,6 +176,8 @@ export interface StepSnapshot {
   description: string;
 }
 
+export type TableSize = '6-max' | '7-max' | '8-max' | '9-max';
+
 export interface HandRecord {
   id: string;
   handNumber?: string;
@@ -187,7 +189,7 @@ export interface HandRecord {
   smallBlind: number;
   bigBlind: number;
   straddle?: number;
-  tableSize: '6-max' | '8-max' | '9-max';
+  tableSize: TableSize;
   heroSeat: number;
   heroPosition: Position;
   heroCards: [Card, Card];

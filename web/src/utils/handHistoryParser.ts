@@ -11,11 +11,19 @@ import {
   PotType,
   Street,
   ActionType,
-  Session
+  Session,
+  TableSize
 } from '../types/poker';
 import { parseCard, parseCardsList, normalizeCardEmojis } from './handParser';
 import { areCardsEqual } from './pokerEvaluator';
 import { evaluateShowdownResult, normalizeWinnersList } from './showdownEvaluator';
+
+export type TableSizeOption = 'auto' | TableSize;
+
+export interface LiveParseOptions {
+  tableSizeOverride?: TableSizeOption;
+  defaultLiveTableSize?: TableSize;
+}
 
 export interface ParseResult {
   hands: HandRecord[];
@@ -53,7 +61,8 @@ export function splitHandsFromText(rawText: string): string[] {
 export function parseHandHistoryFile(
   fileContent: string,
   fileName = 'Session',
-  venue = 'PokerStars'
+  venue = 'PokerStars',
+  options?: LiveParseOptions
 ): ParseResult {
   const handBlocks = splitHandsFromText(fileContent);
   const hands: HandRecord[] = [];
@@ -69,7 +78,7 @@ export function parseHandHistoryFile(
     const block = handBlocks[i].trim();
     if (!block) continue;
 
-    const hand = parseSingleHand(block, sessionId, sessionName, i + 1, venue);
+    const hand = parseSingleHand(block, sessionId, sessionName, i + 1, venue, options);
     if (hand) {
       hands.push(hand);
       totalNetBB += hand.netResultBB;
@@ -95,7 +104,10 @@ export function parseHandHistoryFile(
 /**
  * Process a ZIP file containing multiple hand history text files
  */
-export async function parseZipArchive(file: File): Promise<ParseResult[]> {
+export async function parseZipArchive(
+  file: File,
+  options?: LiveParseOptions
+): Promise<ParseResult[]> {
   const zip = new JSZip();
   const loadedZip = await zip.loadAsync(file);
   const results: ParseResult[] = [];
@@ -104,7 +116,7 @@ export async function parseZipArchive(file: File): Promise<ParseResult[]> {
     if (!zipEntry.dir && (filename.endsWith('.txt') || filename.endsWith('.log') || filename.endsWith('.hh'))) {
       const content = await zipEntry.async('text');
       const venue = filename.toLowerCase().includes('stars') ? 'PokerStars' : 'Live Cash';
-      const parsed = parseHandHistoryFile(content, filename, venue);
+      const parsed = parseHandHistoryFile(content, filename, venue, options);
       if (parsed.hands.length > 0) {
         results.push(parsed);
       }
@@ -122,14 +134,15 @@ export function parseSingleHand(
   sessionId: string,
   sessionName: string,
   handIndex: number,
-  defaultVenue = 'PokerStars'
+  defaultVenue = 'PokerStars',
+  options?: LiveParseOptions
 ): HandRecord | null {
   const isPokerStars = text.includes('PokerStars Hand #') || text.includes('Hold\'em No Limit');
 
   if (isPokerStars) {
     return parsePokerStarsHand(text, sessionId, sessionName, handIndex, defaultVenue);
   } else {
-    return parseLiveCashHand(text, sessionId, sessionName, handIndex, defaultVenue);
+    return parseLiveCashHand(text, sessionId, sessionName, handIndex, defaultVenue, options);
   }
 }
 
@@ -169,12 +182,13 @@ function parsePokerStarsHand(
 
   // Table info
   let buttonSeat = 1;
-  let tableSizeStr: '6-max' | '8-max' | '9-max' = '9-max';
+  let tableSizeStr: TableSize = '9-max';
   const tableLine = lines.find(l => l.startsWith('Table '));
   if (tableLine) {
     const btnMatch = tableLine.match(/Seat #(\d+) is the button/i);
     if (btnMatch) buttonSeat = parseInt(btnMatch[1], 10);
     if (tableLine.includes('6-max')) tableSizeStr = '6-max';
+    else if (tableLine.includes('7-max')) tableSizeStr = '7-max';
     else if (tableLine.includes('8-max')) tableSizeStr = '8-max';
     else tableSizeStr = '9-max';
   }
@@ -680,8 +694,9 @@ function parsePokerStarsHand(
 // Flexible Live Cash Shorthand Parser (TableMate / Reddit / Live Notes Format)
 // -----------------------------------------------------------------------------
 
-const LIVE_TABLE_POSITIONS: Record<'6-max' | '8-max' | '9-max', Position[]> = {
+const LIVE_TABLE_POSITIONS: Record<TableSize, Position[]> = {
   '6-max': ['UTG', 'HJ', 'CO', 'BTN', 'SB', 'BB'],
+  '7-max': ['UTG', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'],
   '8-max': ['UTG', 'UTG+1', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'],
   '9-max': ['UTG', 'UTG+1', 'UTG+2', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB']
 };
@@ -760,9 +775,17 @@ function parseShorthandOrExplicitCards(raw: string, usedCards: Card[]): [Card, C
   return null;
 }
 
+function detectExplicitTableSizeKeyword(text: string): TableSize | null {
+  if (/\b(?:9[\s-]?(?:max|handed|ring)|full[\s-]?ring)\b/i.test(text)) return '9-max';
+  if (/\b8[\s-]?(?:max|handed)\b/i.test(text)) return '8-max';
+  if (/\b7[\s-]?(?:max|handed)\b/i.test(text)) return '7-max';
+  if (/\b6[\s-]?(?:max|handed)\b/i.test(text)) return '6-max';
+  return null;
+}
+
 function mapLiveAliasToPosition(
   rawToken: string,
-  tableSize: '6-max' | '8-max' | '9-max',
+  tableSize: TableSize,
   heroPos: Position
 ): Position | null {
   const clean = rawToken.trim().toUpperCase().replace(/^\./, '');
@@ -770,13 +793,18 @@ function mapLiveAliasToPosition(
   if (clean === 'HERO' || clean === 'I' || clean === 'ME' || clean === 'YOU') return heroPos;
   if (clean === 'EP' || clean === 'EP1' || clean === 'UTG') return 'UTG';
   if (clean === 'UTG+1' || clean === 'UTG1' || clean === 'EP2') {
-    return tableSize === '6-max' ? 'UTG' : 'UTG+1';
+    if (tableSize === '8-max' || tableSize === '9-max') return 'UTG+1';
+    if (tableSize === '7-max') return heroPos === 'UTG' ? 'LJ' : 'UTG';
+    return 'UTG';
   }
   if (clean === 'UTG+2' || clean === 'UTG2') {
-    return tableSize === '9-max' ? 'UTG+2' : tableSize === '8-max' ? 'LJ' : 'HJ';
+    if (tableSize === '9-max') return 'UTG+2';
+    if (tableSize === '8-max' || tableSize === '7-max') return 'LJ';
+    return 'HJ';
   }
   if (clean === 'MP' || clean === 'MP1') {
     if (tableSize === '9-max') return 'UTG+2';
+    if (tableSize === '7-max') return 'LJ';
     if (tableSize === '6-max') return 'HJ';
     return heroPos === 'UTG+1' ? 'LJ' : 'UTG+1';
   }
@@ -810,7 +838,8 @@ function parseLiveCashHand(
   sessionId: string,
   sessionName: string,
   handIndex: number,
-  venue: string
+  venue: string,
+  options?: LiveParseOptions
 ): HandRecord | null {
   const rawLines = text.split('\n').map(l => l.trim()).filter(Boolean);
   if (rawLines.length < 2) return null;
@@ -828,28 +857,44 @@ function parseLiveCashHand(
   }
   const stakesStr = `$${sb}/$${bb}`;
 
-  // 2. Detect table size from mentioned positions
-  // 9-max if UTG+2/MP2 appears OR if MP takes a non-fold action (or is listed in Villains) alongside UTG+1
+  // 2. Resolve Table Size:
+  //    Priority: (a) explicit UI override -> (b) explicit keyword in text -> (c) position inference -> (d) Settings default (8-max)
+  const defaultTableSize: TableSize = options?.defaultLiveTableSize || '8-max';
+  const explicitOverride: TableSize | null =
+    options?.tableSizeOverride && options.tableSizeOverride !== 'auto'
+      ? options.tableSizeOverride
+      : null;
+  const explicitKeywordSize = detectExplicitTableSizeKeyword(text);
+
   const hasUtg1 = /\b(UTG\+1|UTG1|EP2)\b/i.test(text);
+  const hasUtg2 = /\b(UTG\+2|UTG2|MP2)\b/i.test(text);
+  const hasLj = /\b(LJ|LOJACK)\b/i.test(text);
   const hasMp = /\b(MP|MP1)\b/i.test(text);
   const mpHasNonFoldRole =
     hasMp &&
-    (/\b(MP|MP1)\s*(?:[:\-–—]|calls?|raises?|bets?|limps?|checks?|opens?|isos?|3[\s-]?bets?|4[\s-]?bets?|shoves?|jams?|all[\s-]?in|shows?)\b/i.test(
+    /\b(MP|MP1)\s*(?:[:\-–—]|calls?|raises?|bets?|limps?|checks?|opens?|isos?|3[\s-]?bets?|4[\s-]?bets?|shoves?|jams?|all[\s-]?in|shows?)\b/i.test(
       text
-    ));
-  const hasNineMaxPos =
-    /\b(UTG\+2|UTG2|MP2)\b/i.test(text) || (hasUtg1 && mpHasNonFoldRole);
-  const hasEightMaxPos =
-    /\b(UTG\+1|UTG1|LJ|LOJACK|MP|MP1)\b/i.test(text) && /\b(EP|UTG)\b/i.test(text);
-  const tableSize: '6-max' | '8-max' | '9-max' = hasNineMaxPos
-    ? '9-max'
-    : hasEightMaxPos
-    ? '8-max'
-    : '6-max';
+    );
+
+  let tableSize: TableSize;
+  if (explicitOverride) {
+    tableSize = explicitOverride;
+  } else if (explicitKeywordSize) {
+    tableSize = explicitKeywordSize;
+  } else if (hasUtg2 || (hasUtg1 && mpHasNonFoldRole)) {
+    tableSize = '9-max';
+  } else if (hasUtg1) {
+    tableSize = '8-max';
+  } else if (hasLj) {
+    tableSize = defaultTableSize === '6-max' ? '7-max' : defaultTableSize;
+  } else {
+    tableSize = defaultTableSize;
+  }
+
   const tablePositions = LIVE_TABLE_POSITIONS[tableSize];
   // On 8-max tables where UTG+1 and LJ both exist, an extra "MP folds" from a 9-max template is a phantom seat and must NOT fold Hero/UTG+1 or LJ
   const ignorePhantomMpFold =
-    tableSize === '8-max' && hasUtg1 && /\b(LJ|LOJACK)\b/i.test(text) && !mpHasNonFoldRole;
+    tableSize === '8-max' && hasUtg1 && hasLj && !mpHasNonFoldRole;
 
   // 3. Detect Hero position & Hero cards & Hero stack
   // Pattern A: "HJ / K♣️ 5♣️ / $170+" or ".UTG / A♥ Q♣ / $225"
@@ -1159,20 +1204,32 @@ function parseLiveCashHand(
         continue;
       }
 
+      // On 6-max / 7-max / 8-max, ignore stray folds for seats that don't exist on this table size (e.g. UTG+2 folds on 8-max, UTG+1 folds on 7-max/6-max)
+      const nonExistentSeatFold =
+        isFoldToken &&
+        ((rawActorUpper === 'UTG+2' || rawActorUpper === 'UTG2') && !tablePositions.includes('UTG+2') ||
+          (rawActorUpper === 'UTG+1' || rawActorUpper === 'UTG1') && !tablePositions.includes('UTG+1') ||
+          (rawActorUpper === 'LJ' || rawActorUpper === 'LOJACK') && !tablePositions.includes('LJ'));
+      if (nonExistentSeatFold) {
+        continue;
+      }
+
       const actorPos = mapLiveAliasToPosition(m[1], tableSize, heroPos);
       if (!actorPos) continue;
       const player = playerByPos.get(actorPos);
       if (!player) continue;
 
-      // Defensive guard: never let a different position alias (e.g. "MP") accidentally fold Hero
-      const isExplicitHeroActor =
+      // Defensive guard: never let a mismatched alias (e.g. "MP" or "EP2") fold Hero or a seat that already voluntarily acted on this street
+      const isExactPosOrHero =
         rawActorUpper === 'HERO' ||
         rawActorUpper === 'I' ||
         rawActorUpper === 'ME' ||
         rawActorUpper === 'YOU' ||
-        rawActorUpper === heroPos;
-      if (player.isHero && isFoldToken && !isExplicitHeroActor) {
-        continue;
+        rawActorUpper === player.position;
+      if (isFoldToken && !isExactPosOrHero) {
+        if (player.isHero || (streetWagers[player.seatNumber] || 0) > bb) {
+          continue;
+        }
       }
 
       const isAllIn = /all[\s-]?in|shove|jam/i.test(lower);

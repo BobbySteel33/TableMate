@@ -58,8 +58,9 @@ export function normalizeGeminiModel(model?: string): string {
   return 'gemini-3.5-flash-lite';
 }
 
-const TABLE_POSITIONS: Record<'6-max' | '8-max' | '9-max', Position[]> = {
+const TABLE_POSITIONS: Record<'6-max' | '7-max' | '8-max' | '9-max', Position[]> = {
   '6-max': ['UTG', 'HJ', 'CO', 'BTN', 'SB', 'BB'],
+  '7-max': ['UTG', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'],
   '8-max': ['UTG', 'UTG+1', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'],
   '9-max': ['UTG', 'UTG+1', 'UTG+2', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB']
 };
@@ -83,8 +84,8 @@ const HAND_PARSE_JSON_SCHEMA = {
     },
     tableSize: {
       type: 'string',
-      enum: ['6-max', '8-max', '9-max'],
-      description: 'Table size; default 6-max unless 8-max/9-max/full ring or UTG+1/UTG+2/LJ is mentioned.'
+      enum: ['6-max', '7-max', '8-max', '9-max'],
+      description: 'Table size; honor explicit table size (6-max/7-max/8-max/9-max/full ring) if stated, otherwise use default table size.'
     },
     smallBlind: { type: 'number', description: 'Small blind in dollars (e.g. 1 for $1/$2, 2 for $2/$5).' },
     bigBlind: { type: 'number', description: 'Big blind in dollars (e.g. 2 for $1/$2, 5 for $2/$5).' },
@@ -168,7 +169,7 @@ const HAND_PARSE_JSON_SCHEMA = {
 
 interface ParsedGeminiPayload {
   headline?: string;
-  tableSize: '6-max' | '8-max' | '9-max';
+  tableSize: '6-max' | '7-max' | '8-max' | '9-max';
   smallBlind: number;
   bigBlind: number;
   defaultStackBB: number;
@@ -193,16 +194,17 @@ interface ParsedGeminiPayload {
   tags?: string[];
 }
 
-function normalizePositionForTable(posRaw: string, tableSize: '6-max' | '8-max' | '9-max'): Position {
+function normalizePositionForTable(posRaw: string, tableSize: '6-max' | '7-max' | '8-max' | '9-max'): Position {
   const upper = (posRaw || '').trim().toUpperCase();
   const allowed = TABLE_POSITIONS[tableSize];
   if (allowed.includes(upper as Position)) return upper as Position;
   if (upper === 'BU' || upper === 'BUTTON') return 'BTN';
   if (upper === 'MP' || upper === 'MP1' || upper === 'LJ') {
+    if (allowed.includes('UTG+2')) return 'UTG+2';
     if (allowed.includes('LJ')) return 'LJ';
     return 'HJ';
   }
-  if (upper === 'MP2') return 'HJ';
+  if (upper === 'MP2') return allowed.includes('LJ') ? 'LJ' : 'HJ';
   if (upper === 'UTG+1' || upper === 'UTG1') {
     return allowed.includes('UTG+1') ? 'UTG+1' : 'UTG';
   }
@@ -275,7 +277,9 @@ export async function parseSpokenHandWithGemini(
   rawTranscript: string,
   apiKey: string,
   model?: string,
-  customPrompt?: string
+  customPrompt?: string,
+  preferredTableSize: 'auto' | '6-max' | '7-max' | '8-max' | '9-max' = 'auto',
+  defaultTableSize: '6-max' | '7-max' | '8-max' | '9-max' = '8-max'
 ): Promise<{ hand: HandRecord; modelUsed: string }> {
   const cleanKey = apiKey.trim();
   if (!cleanKey) {
@@ -294,6 +298,16 @@ export async function parseSpokenHandWithGemini(
     ? `\n\nUSER PERSONAL POKER PREFERENCES:\n${customPrompt.trim()}`
     : '';
 
+  const tableSizeRule =
+    preferredTableSize !== 'auto'
+      ? `3. ALWAYS use tableSize = "${preferredTableSize}" (explicitly selected by the user). Only emit positions valid for ${preferredTableSize}: ${TABLE_POSITIONS[preferredTableSize].join(', ')}.`
+      : `3. Determine tableSize ("6-max", "7-max", "8-max", or "9-max"):
+   - Honor explicit mentions like "6-max", "7-handed", "8-max", "9-max", or "full ring".
+   - Use "9-max" if UTG+2 or 9-handed/full ring is mentioned.
+   - Use "8-max" if UTG+1 or 8-handed is mentioned.
+   - Use "7-max" if 7-handed/7-max is mentioned.
+   - Otherwise default to "${defaultTableSize}".`;
+
   const systemInstruction = `You are an expert live & online No-Limit Hold'em poker hand history parser.
 Convert the player's spoken dictation or shorthand note into a clean, mathematically accurate structured poker hand JSON.
 
@@ -302,10 +316,7 @@ RULES:
 2. Cards MUST use standard 2-character ASCII format like "As", "Kh", "Qd", "Jc", "Ts", "9c", "2h" (use "T" for ten, lowercase suit s/h/d/c).
    - NEVER use duplicate cards anywhere across heroCards, board, and villain cards.
    - If the user says "pocket jacks" or "AK suited" without exact suits, pick clean distinct suits that do NOT collide with any board cards.
-3. Determine tableSize ("6-max", "8-max", or "9-max"):
-   - Use "9-max" if UTG+2 or 9-handed/full ring is mentioned.
-   - Use "8-max" if UTG+1 or LJ or 8-handed is mentioned.
-   - Otherwise default to "6-max".
+${tableSizeRule}
 4. Convert all bet/raise/call amounts cleanly into USD using bigBlind:
    - If the user says "raises to 6" at $1/$2, amountUSD = 6.
    - If the user says "opens to 3x" or "3 BB" at $2/$5, amountUSD = 15.
@@ -364,13 +375,23 @@ RULES:
     throw new Error(lastError?.message || 'Failed to parse hand with Gemini AI.');
   }
 
-  const hand = buildHandRecordFromPayload(parsedPayload, cleanText);
+  const hand = buildHandRecordFromPayload(parsedPayload, cleanText, preferredTableSize, defaultTableSize);
   return { hand, modelUsed: usedModel };
 }
 
-function buildHandRecordFromPayload(payload: ParsedGeminiPayload, originalTranscript: string): HandRecord {
-  const tableSize: '6-max' | '8-max' | '9-max' =
-    payload.tableSize === '8-max' || payload.tableSize === '9-max' ? payload.tableSize : '6-max';
+function buildHandRecordFromPayload(
+  payload: ParsedGeminiPayload,
+  originalTranscript: string,
+  preferredTableSize: 'auto' | '6-max' | '7-max' | '8-max' | '9-max' = 'auto',
+  defaultTableSize: '6-max' | '7-max' | '8-max' | '9-max' = '8-max'
+): HandRecord {
+  const validSizes = ['6-max', '7-max', '8-max', '9-max'] as const;
+  const tableSize: '6-max' | '7-max' | '8-max' | '9-max' =
+    preferredTableSize !== 'auto'
+      ? preferredTableSize
+      : (validSizes as readonly string[]).includes(payload.tableSize)
+      ? payload.tableSize
+      : defaultTableSize;
   const positions = TABLE_POSITIONS[tableSize];
 
   const sb = payload.smallBlind > 0 ? payload.smallBlind : 1;

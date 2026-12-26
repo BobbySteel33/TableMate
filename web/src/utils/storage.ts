@@ -1,4 +1,4 @@
-import { HandRecord, Session, PlayerProfile, StreetRangeSelection } from '../types/poker';
+import { HandRecord, Session, PlayerProfile, StreetRangeSelection, TableSize } from '../types/poker';
 import { SAMPLE_HANDS, SAMPLE_SESSIONS, SAMPLE_PROFILES } from '../data/sampleHands';
 import { RangePreset, PRESET_LIBRARY } from './rangeMatrixUtils';
 
@@ -8,6 +8,7 @@ const DB_VERSION = 1;
 export interface AppSettings {
   fourColorDeck: boolean;
   currencyDisplay: 'BB' | '$';
+  defaultLiveTableSize: TableSize;
   playbackSpeed: number;
   autoAdvanceStreet: boolean;
   aiVoiceModeEnabled: boolean;
@@ -22,6 +23,7 @@ export interface AppSettings {
 export const DEFAULT_SETTINGS: AppSettings = {
   fourColorDeck: true,
   currencyDisplay: '$',
+  defaultLiveTableSize: '8-max',
   playbackSpeed: 1,
   autoAdvanceStreet: true,
   aiVoiceModeEnabled: true,

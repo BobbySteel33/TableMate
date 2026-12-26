@@ -6,7 +6,8 @@ import {
   HandAction,
   Position,
   PlayerArchetype,
-  StreetRangeSelection
+  StreetRangeSelection,
+  TableSize
 } from '../types/poker';
 import { CardView } from './CardView';
 import { getAvatarForPlayer } from '../utils/avatarData';
@@ -31,7 +32,7 @@ import {
 
 interface ReplayerTableProps {
   handNumber?: string;
-  tableSize: '6-max' | '8-max' | '9-max';
+  tableSize: TableSize;
   players: Player[];
   heroSeat: number;
   heroCards: [Card, Card];

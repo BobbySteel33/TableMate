@@ -178,6 +178,31 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           </div>
 
+          {/* Default Live Table Size */}
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <div className="text-xs font-bold text-white">Default Live Table Size</div>
+              <div className="text-[11px] text-gray-400">Used by parser & AI when a hand doesn't specify table size</div>
+            </div>
+            <div className="flex bg-[#181B24] p-0.5 rounded-lg border border-[#2B303E] text-xs shrink-0">
+              {(['6-max', '7-max', '8-max', '9-max'] as const).map(sz => {
+                const active = (settings.defaultLiveTableSize || '8-max') === sz;
+                return (
+                  <button
+                    key={sz}
+                    type="button"
+                    onClick={() => onUpdateSettings({ ...settings, defaultLiveTableSize: sz })}
+                    className={`px-2.5 py-1 rounded font-mono transition ${
+                      active ? 'bg-primary text-white font-bold' : 'text-gray-400 hover:text-white'
+                    }`}
+                  >
+                    {sz}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Optional Gemini AI Voice Mode Section (TableMate Style) */}
           <div className="pt-4 border-t border-[#222631] space-y-4">
             <div className="flex items-center justify-between">

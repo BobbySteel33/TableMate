@@ -142,7 +142,7 @@ export const SpotBuilderView: React.FC<SpotBuilderViewProps> = ({
 }) => {
   // Table & Stakes config
   const [tableSize, setTableSize] = useState<'6-max' | '8-max' | '9-max'>(
-    initialHand?.tableSize || '6-max'
+    initialHand?.tableSize && initialHand.tableSize !== '7-max' ? initialHand.tableSize : '6-max'
   );
   const [sb, setSb] = useState<number>(initialHand?.smallBlind || 1);
   const [bb, setBb] = useState<number>(initialHand?.bigBlind || 2);

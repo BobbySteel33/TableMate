@@ -233,7 +233,9 @@ export const VoiceHandModal: React.FC<VoiceHandModalProps> = ({
         fullText,
         settings.geminiApiKey,
         settings.geminiModel,
-        settings.geminiCustomPrompt
+        settings.geminiCustomPrompt,
+        'auto',
+        settings.defaultLiveTableSize || '8-max'
       );
       setParsedResult(result);
     } catch (err: any) {
