@@ -9,6 +9,8 @@ import {
   parseSpokenHandWithGemini
 } from '../utils/geminiHandParser';
 import { CardView } from './CardView';
+import { ManualHandEditor } from './ManualHandEditor';
+import { isHandMissingDetails } from '../utils/supabaseTableMateSync';
 import {
   X,
   ClipboardPaste,
@@ -24,7 +26,8 @@ import {
   Wand2,
   Save,
   Play,
-  FileText
+  FileText,
+  Sliders
 } from 'lucide-react';
 
 interface FillHandDetailsModalProps {
@@ -44,8 +47,13 @@ export const FillHandDetailsModal: React.FC<FillHandDetailsModalProps> = ({
   onUpdateSettings,
   onSaveEnrichedHand
 }) => {
-  const [activeTab, setActiveTab] = useState<'paste' | 'voice'>('paste');
+  const [activeTab, setActiveTab] = useState<'manual' | 'paste' | 'voice'>('manual');
   const [tableSizeChoice, setTableSizeChoice] = useState<TableSizeOption>('auto');
+
+  // Manual Editor live draft state
+  const [manualDraftHand, setManualDraftHand] = useState<HandRecord | null>(null);
+  const [manualCanonicalText, setManualCanonicalText] = useState('');
+  const [manualError, setManualError] = useState<string | null>(null);
 
   // Paste Hand History tab state
   const [pastedText, setPastedText] = useState('');
@@ -78,7 +86,11 @@ export const FillHandDetailsModal: React.FC<FillHandDetailsModalProps> = ({
 
   useEffect(() => {
     if (isOpen && hand) {
+      setActiveTab(isHandMissingDetails(hand) ? 'paste' : 'manual');
       setTableSizeChoice('auto');
+      setManualDraftHand(hand);
+      setManualCanonicalText('');
+      setManualError(null);
       setPastedText('');
       setPasteError(null);
       setTranscript('');
@@ -335,11 +347,17 @@ export const FillHandDetailsModal: React.FC<FillHandDetailsModalProps> = ({
     }
   };
 
+  const canSaveManual = activeTab === 'manual' && Boolean(manualDraftHand) && !manualError;
+  const canSaveActive = activeTab === 'manual' ? canSaveManual : Boolean(previewHand);
+  const handMissing = isHandMissingDetails(hand);
+
   const handleCommitEnrichedHand = async (launchReplayer: boolean) => {
-    if (!previewHand) return;
+    const handToSave = activeTab === 'manual' ? manualDraftHand : previewHand;
+    const sourceToSave = activeTab === 'manual' ? manualCanonicalText : previewSourceText;
+    if (!handToSave || (activeTab === 'manual' && manualError)) return;
     setIsSaving(true);
     try {
-      await onSaveEnrichedHand(previewHand, previewSourceText, launchReplayer);
+      await onSaveEnrichedHand(handToSave, sourceToSave, launchReplayer);
       onClose();
     } finally {
       setIsSaving(false);
@@ -348,7 +366,7 @@ export const FillHandDetailsModal: React.FC<FillHandDetailsModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-150">
-      <div className="relative w-full max-w-3xl max-h-[92vh] bg-[#12141B] border border-amber-500/40 rounded-2xl shadow-2xl flex flex-col overflow-hidden text-gray-200">
+      <div className="relative w-full max-w-4xl max-h-[92vh] bg-[#12141B] border border-amber-500/40 rounded-2xl shadow-2xl flex flex-col overflow-hidden text-gray-200">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-[#222631] bg-[#161922] shrink-0">
           <div className="flex items-center space-x-3">
@@ -357,13 +375,13 @@ export const FillHandDetailsModal: React.FC<FillHandDetailsModalProps> = ({
             </div>
             <div>
               <h2 className="text-sm font-extrabold text-white flex items-center space-x-2">
-                <span>Fill In Full Hand Details</span>
+                <span>{handMissing ? 'Fill In Full Hand Details' : 'Edit Hand Details'}</span>
                 <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
                   {hand.room} · {hand.stakes}
                 </span>
               </h2>
               <p className="text-[11px] text-gray-400">
-                Attach a full hand history via Paste Parser or AI Voice so this hand replays street-by-street
+                Tweak stacks, cards, or actions directly — or replace via Paste Parser or AI Voice
               </p>
             </div>
           </div>
@@ -394,61 +412,96 @@ export const FillHandDetailsModal: React.FC<FillHandDetailsModalProps> = ({
 
         {/* Mode Tabs & Table Size Pill Bar */}
         <div className="px-6 pt-4 pb-2 space-y-2.5 shrink-0">
-          <div className="flex items-center space-x-2">
+          <div className="grid grid-cols-3 gap-2">
+            <button
+              onClick={() => {
+                stopRecording();
+                setActiveTab('manual');
+              }}
+              className={`flex items-center justify-center space-x-2 py-2.5 px-3 rounded-xl text-xs font-bold border transition ${
+                activeTab === 'manual'
+                  ? 'bg-emerald-500/15 border-emerald-500 text-emerald-300'
+                  : 'bg-[#171A24] border-[#262C3B] text-gray-400 hover:text-white'
+              }`}
+            >
+              <Sliders className="w-4 h-4 shrink-0" />
+              <span className="truncate">Edit Manually</span>
+            </button>
+
             <button
               onClick={() => {
                 stopRecording();
                 setActiveTab('paste');
               }}
-              className={`flex-1 flex items-center justify-center space-x-2 py-2.5 px-4 rounded-xl text-xs font-bold border transition ${
+              className={`flex items-center justify-center space-x-2 py-2.5 px-3 rounded-xl text-xs font-bold border transition ${
                 activeTab === 'paste'
                   ? 'bg-primary/15 border-primary text-primary'
                   : 'bg-[#171A24] border-[#262C3B] text-gray-400 hover:text-white'
               }`}
             >
-              <ClipboardPaste className="w-4 h-4" />
-              <span>Paste Single Hand History</span>
+              <ClipboardPaste className="w-4 h-4 shrink-0" />
+              <span className="truncate">Paste Hand History</span>
             </button>
 
             <button
               onClick={() => setActiveTab('voice')}
-              className={`flex-1 flex items-center justify-center space-x-2 py-2.5 px-4 rounded-xl text-xs font-bold border transition ${
+              className={`flex items-center justify-center space-x-2 py-2.5 px-3 rounded-xl text-xs font-bold border transition ${
                 activeTab === 'voice'
                   ? 'bg-amber-500/15 border-amber-500 text-amber-300'
                   : 'bg-[#171A24] border-[#262C3B] text-gray-400 hover:text-white'
               }`}
             >
-              <Mic className="w-4 h-4" />
-              <span>Talk / Dictate with AI (Gemini)</span>
+              <Mic className="w-4 h-4 shrink-0" />
+              <span className="truncate">Talk / Dictate (AI)</span>
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 bg-[#161923] border border-[#252B39] rounded-xl px-3.5 py-1.5">
-            <span className="text-[10.5px] font-bold uppercase tracking-wider text-gray-400">
-              Table Size
-            </span>
-            <div className="flex items-center bg-[#0F1117] p-0.5 rounded-lg border border-[#262C3B] text-[11px]">
-              {(['auto', '6-max', '7-max', '8-max', '9-max'] as TableSizeOption[]).map(opt => (
-                <button
-                  key={opt}
-                  type="button"
-                  onClick={() => setTableSizeChoice(opt)}
-                  className={`px-2.5 py-0.5 rounded-md font-mono font-bold transition ${
-                    tableSizeChoice === opt
-                      ? 'bg-primary text-white shadow-sm'
-                      : 'text-gray-400 hover:text-white'
-                  }`}
-                >
-                  {opt === 'auto' ? `Auto (${defaultLiveTableSize})` : opt}
-                </button>
-              ))}
+          {activeTab !== 'manual' && (
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-[#161923] border border-[#252B39] rounded-xl px-3.5 py-1.5">
+              <span className="text-[10.5px] font-bold uppercase tracking-wider text-gray-400">
+                Table Size
+              </span>
+              <div className="flex items-center bg-[#0F1117] p-0.5 rounded-lg border border-[#262C3B] text-[11px]">
+                {(['auto', '6-max', '7-max', '8-max', '9-max'] as TableSizeOption[]).map(opt => (
+                  <button
+                    key={opt}
+                    type="button"
+                    onClick={() => setTableSizeChoice(opt)}
+                    className={`px-2.5 py-0.5 rounded-md font-mono font-bold transition ${
+                      tableSizeChoice === opt
+                        ? 'bg-primary text-white shadow-sm'
+                        : 'text-gray-400 hover:text-white'
+                    }`}
+                  >
+                    {opt === 'auto' ? `Auto (${defaultLiveTableSize})` : opt}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
         </div>
 
         {/* Body */}
         <div className="p-6 pt-3 space-y-4 overflow-y-auto flex-1">
-          {activeTab === 'paste' ? (
+          {activeTab === 'manual' ? (
+            <>
+              <ManualHandEditor
+                hand={hand}
+                fourColorDeck={settings.fourColorDeck}
+                onDraftChange={(updated, canonical, err) => {
+                  setManualDraftHand(updated);
+                  setManualCanonicalText(canonical);
+                  setManualError(err);
+                }}
+              />
+              {manualError && (
+                <div className="flex items-start space-x-2 px-3.5 py-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-400" />
+                  <span>{manualError}</span>
+                </div>
+              )}
+            </>
+          ) : activeTab === 'paste' ? (
             <div className="space-y-3">
               <label className="text-[11px] font-bold uppercase tracking-wider text-gray-400 block">
                 Paste Live Cash or PokerStars Hand History
@@ -630,7 +683,7 @@ export const FillHandDetailsModal: React.FC<FillHandDetailsModalProps> = ({
           )}
 
           {/* Parsed Preview Card */}
-          {previewHand && (
+          {activeTab !== 'manual' && previewHand && (
             <div className="bg-emerald-950/20 border border-emerald-500/40 rounded-2xl p-4 space-y-3 animate-in fade-in">
               <div className="flex items-center justify-between">
                 <div className="flex items-center space-x-2 text-emerald-400">
@@ -701,17 +754,17 @@ export const FillHandDetailsModal: React.FC<FillHandDetailsModalProps> = ({
           <div className="flex items-center space-x-2.5">
             <button
               type="button"
-              disabled={!previewHand || isSaving}
+              disabled={!canSaveActive || isSaving}
               onClick={() => handleCommitEnrichedHand(false)}
               className="flex items-center space-x-1.5 px-4 py-2 rounded-xl bg-[#22293A] hover:bg-[#2C354B] border border-[#343F5A] text-xs font-bold text-white transition disabled:opacity-40"
             >
               <Save className="w-3.5 h-3.5 text-emerald-400" />
-              <span>{isSaving ? 'Saving...' : 'Save Details'}</span>
+              <span>{isSaving ? 'Saving...' : activeTab === 'manual' ? 'Save Changes' : 'Save Details'}</span>
             </button>
 
             <button
               type="button"
-              disabled={!previewHand || isSaving}
+              disabled={!canSaveActive || isSaving}
               onClick={() => handleCommitEnrichedHand(true)}
               className="flex items-center space-x-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white shadow-lg transition disabled:opacity-40"
             >

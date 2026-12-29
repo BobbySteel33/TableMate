@@ -352,7 +352,10 @@ export default function App() {
     rawSourceText: string,
     launchReplayer: boolean
   ) => {
-    const normalized = normalizeHandRecord({ ...enrichedHand, needsDetails: false }).hand;
+    const normalized = normalizeHandRecord({
+      ...enrichedHand,
+      needsDetails: enrichedHand.needsDetails ?? false,
+    }).hand;
     await saveHand(normalized);
     setHands(prev => prev.map(h => (h.id === normalized.id ? normalized : h)));
 
@@ -810,7 +813,7 @@ export default function App() {
 
         {activeView === 'replayer' && selectedHand && (
           <InteractiveReplayer
-            key={`${selectedHand.id}_${selectedHand.actions.length}_${selectedHand.needsDetails ? 'q' : 'f'}`}
+            key={`${selectedHand.id}_${selectedHand.actions.length}_${selectedHand.needsDetails ? 'q' : 'f'}_${Math.round(selectedHand.effectiveStack)}_${Math.round(selectedHand.totalPot)}`}
             hand={selectedHand}
             onBackToLibrary={() => setActiveView('library')}
             onUpdateHand={handleUpdateHand}
