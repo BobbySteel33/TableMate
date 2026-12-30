@@ -16,6 +16,12 @@ import { prettifyDealDescription } from '../utils/replayerTimeline';
 import { FloatingRangeGrid, GridAnchorPosition } from './FloatingRangeGrid';
 import { AvatarPickerModal } from './AvatarPickerModal';
 import {
+  getSoundEnabled,
+  setSoundEnabled as persistSoundEnabled,
+  playActionSound,
+  unlockAudio
+} from '../utils/pokerSounds';
+import {
   Play,
   Pause,
   SkipBack,
@@ -27,7 +33,9 @@ import {
   UserCheck,
   Trophy,
   Sparkles,
-  LayoutGrid
+  LayoutGrid,
+  Volume2,
+  VolumeX
 } from 'lucide-react';
 
 interface ReplayerTableProps {
@@ -89,9 +97,11 @@ export const ReplayerTable: React.FC<ReplayerTableProps> = ({
 }) => {
   const [isPlaying, setIsPlaying] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(1);
+  const [soundEnabled, setSoundEnabledState] = useState<boolean>(() => getSoundEnabled());
   const [editingAvatarPlayer, setEditingAvatarPlayer] = useState<Player | null>(null);
   const [isGridVisible, setIsGridVisible] = useState(true);
   const timerRef = useRef<any>(null);
+  const prevActionIndexRef = useRef<number | null>(null);
 
   // Auto-show range grid when opponent is clicked
   useEffect(() => {
@@ -101,6 +111,30 @@ export const ReplayerTable: React.FC<ReplayerTableProps> = ({
   }, [selectedPlayerId]);
 
   const totalSteps = actions.length;
+
+  // Play poker action sound effect whenever user steps through or auto-replays the hand
+  useEffect(() => {
+    if (prevActionIndexRef.current === null) {
+      prevActionIndexRef.current = currentActionIndex;
+      return;
+    }
+    if (prevActionIndexRef.current !== currentActionIndex) {
+      prevActionIndexRef.current = currentActionIndex;
+      if (soundEnabled) {
+        playActionSound(actions[currentActionIndex]);
+      }
+    }
+  }, [currentActionIndex, actions, soundEnabled]);
+
+  const handleToggleSound = () => {
+    const next = !soundEnabled;
+    setSoundEnabledState(next);
+    persistSoundEnabled(next);
+    if (next) {
+      unlockAudio();
+      playActionSound(actions[currentActionIndex]);
+    }
+  };
 
   // Auto-playback loop
   useEffect(() => {
@@ -728,7 +762,10 @@ export const ReplayerTable: React.FC<ReplayerTableProps> = ({
         <div className="flex items-center space-x-2 sm:space-x-2.5">
           
           <button
-            onClick={() => onStepChange(0)}
+            onClick={() => {
+              unlockAudio();
+              onStepChange(0);
+            }}
             title="Jump to Start"
             className="p-1.5 rounded-lg bg-[#181B24] border border-[#2B303E] text-gray-400 hover:text-white transition"
           >
@@ -736,7 +773,10 @@ export const ReplayerTable: React.FC<ReplayerTableProps> = ({
           </button>
 
           <button
-            onClick={() => onStepChange(Math.max(0, currentActionIndex - 1))}
+            onClick={() => {
+              unlockAudio();
+              onStepChange(Math.max(0, currentActionIndex - 1));
+            }}
             title="Step Back"
             className="p-1.5 rounded-lg bg-[#181B24] border border-[#2B303E] text-gray-400 hover:text-white transition"
           >
@@ -745,14 +785,25 @@ export const ReplayerTable: React.FC<ReplayerTableProps> = ({
 
           {/* Primary Orange Play/Pause Button */}
           <button
-            onClick={() => setIsPlaying(prev => !prev)}
+            onClick={() => {
+              unlockAudio();
+              if (!isPlaying && currentActionIndex >= totalSteps - 1) {
+                onStepChange(0);
+                setIsPlaying(true);
+              } else {
+                setIsPlaying(prev => !prev);
+              }
+            }}
             className="w-12 h-9 rounded-xl bg-primary hover:bg-primary-hover active:scale-95 text-white flex items-center justify-center shadow-lg shadow-orange-950/40 transition"
           >
             {isPlaying ? <Pause className="w-4 h-4 fill-white" /> : <Play className="w-4 h-4 fill-white ml-0.5" />}
           </button>
 
           <button
-            onClick={() => onStepChange(Math.min(totalSteps - 1, currentActionIndex + 1))}
+            onClick={() => {
+              unlockAudio();
+              onStepChange(Math.min(totalSteps - 1, currentActionIndex + 1));
+            }}
             title="Step Forward"
             className="p-1.5 rounded-lg bg-[#181B24] border border-[#2B303E] text-gray-400 hover:text-white transition"
           >
@@ -760,7 +811,10 @@ export const ReplayerTable: React.FC<ReplayerTableProps> = ({
           </button>
 
           <button
-            onClick={() => onStepChange(totalSteps - 1)}
+            onClick={() => {
+              unlockAudio();
+              onStepChange(totalSteps - 1);
+            }}
             title="Jump to End"
             className="p-1.5 rounded-lg bg-[#181B24] border border-[#2B303E] text-gray-400 hover:text-white transition"
           >
@@ -778,13 +832,16 @@ export const ReplayerTable: React.FC<ReplayerTableProps> = ({
             min="0"
             max={Math.max(0, totalSteps - 1)}
             value={currentActionIndex}
-            onChange={e => onStepChange(Number(e.target.value))}
+            onChange={e => {
+              unlockAudio();
+              onStepChange(Number(e.target.value));
+            }}
             className="w-20 sm:w-28 md:w-32 h-1.5 bg-[#252A37] rounded-lg appearance-none cursor-pointer accent-primary ml-1"
           />
 
         </div>
 
-        {/* Right: Show/Hide Villain Cards & Playback Speed */}
+        {/* Right: Show/Hide Villain Cards, Sound Toggle & Playback Speed */}
         <div className="flex items-center space-x-2 shrink-0">
           
           {/* Button to toggle seeing villain's holdings */}
@@ -822,6 +879,20 @@ export const ReplayerTable: React.FC<ReplayerTableProps> = ({
               <span>Range Grid</span>
             </button>
           )}
+
+          {/* Poker Sound Effects Toggle */}
+          <button
+            type="button"
+            onClick={handleToggleSound}
+            title={soundEnabled ? 'Replay Sound Effects: ON (Click to Mute)' : 'Replay Sound Effects: Muted (Click to Enable)'}
+            className={`p-1.5 rounded-lg border transition ${
+              soundEnabled
+                ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-400 hover:bg-emerald-500/25'
+                : 'bg-[#181B24] border-[#292F3E] text-gray-500 hover:text-white'
+            }`}
+          >
+            {soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+          </button>
 
           {/* Speed Toggle */}
           <div className="flex items-center space-x-1">
