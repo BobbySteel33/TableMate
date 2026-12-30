@@ -437,7 +437,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <span className="truncate">{cloudSyncResult.msg}</span>
                     </span>
                   ) : (
-                    <span className="text-gray-500">Pre-linked to your Table Mate database.</span>
+                    <span className="text-gray-500">Sign in to your account to privately sync across phone &amp; desktop.</span>
                   )}
                 </div>
                 {onSyncTableMate && (

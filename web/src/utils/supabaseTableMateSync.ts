@@ -713,7 +713,8 @@ export function computeDurationMinutes(
 
 export async function fetchAndConvertTableMateData(
   supabaseUrl = DEFAULT_SUPABASE_URL,
-  supabaseAnonKey = DEFAULT_SUPABASE_ANON_KEY
+  supabaseAnonKey = DEFAULT_SUPABASE_ANON_KEY,
+  accessToken?: string | null
 ): Promise<TableMateSyncSummary> {
   const cleanUrl = (supabaseUrl || DEFAULT_SUPABASE_URL).replace(/\/+$/, '');
   const cleanKey = (supabaseAnonKey || DEFAULT_SUPABASE_ANON_KEY).trim();
@@ -721,13 +722,16 @@ export async function fetchAndConvertTableMateData(
   if (!cleanUrl || !cleanKey) {
     throw new Error('Supabase URL and Publishable Key are required.');
   }
+  if (!accessToken) {
+    throw new Error('Please sign in to sync your private Table Mate cloud sessions.');
+  }
 
   const endpoint = `${cleanUrl}/rest/v1/sessions?select=*,hands(*),check_ins(*)&order=created_at.desc`;
   const response = await fetch(endpoint, {
     method: 'GET',
     headers: {
       apikey: cleanKey,
-      Authorization: `Bearer ${cleanKey}`,
+      Authorization: `Bearer ${accessToken}`,
       Accept: 'application/json'
     }
   });
@@ -858,9 +862,11 @@ export async function syncEnrichedHandToSupabase(
   hand: HandRecord,
   rawFullHistoryText: string,
   supabaseUrl = DEFAULT_SUPABASE_URL,
-  supabaseAnonKey = DEFAULT_SUPABASE_ANON_KEY
+  supabaseAnonKey = DEFAULT_SUPABASE_ANON_KEY,
+  accessToken?: string | null
 ): Promise<boolean> {
   if (!hand.id.startsWith('tm_')) return false;
+  if (!accessToken) return false;
   const rawUuid = hand.id.replace(/^tm_/, '');
   const cleanUrl = (supabaseUrl || DEFAULT_SUPABASE_URL).replace(/\/+$/, '');
   const cleanKey = (supabaseAnonKey || DEFAULT_SUPABASE_ANON_KEY).trim();
@@ -899,7 +905,7 @@ export async function syncEnrichedHandToSupabase(
       method: 'PATCH',
       headers: {
         apikey: cleanKey,
-        Authorization: `Bearer ${cleanKey}`,
+        Authorization: `Bearer ${accessToken}`,
         'Content-Type': 'application/json',
         Prefer: 'return=minimal'
       },
@@ -921,9 +927,12 @@ export async function insertHandIntoSupabaseSession(
   targetSessionId: string,
   rawFullHistoryText = '',
   supabaseUrl = DEFAULT_SUPABASE_URL,
-  supabaseAnonKey = DEFAULT_SUPABASE_ANON_KEY
+  supabaseAnonKey = DEFAULT_SUPABASE_ANON_KEY,
+  accessToken?: string | null,
+  userId?: string | null
 ): Promise<string | null> {
   if (!targetSessionId.startsWith('tm_session_')) return null;
+  if (!accessToken) return null;
   const sessionUuid = targetSessionId.replace(/^tm_session_/, '');
   const cleanUrl = (supabaseUrl || DEFAULT_SUPABASE_URL).replace(/\/+$/, '');
   const cleanKey = (supabaseAnonKey || DEFAULT_SUPABASE_ANON_KEY).trim();
@@ -969,13 +978,16 @@ export async function insertHandIntoSupabaseSession(
     vpip: hand.vpip ?? true,
     pfr: hand.pfr ?? false
   };
+  if (userId) {
+    payload.user_id = userId;
+  }
 
   try {
     const res = await fetch(`${cleanUrl}/rest/v1/hands`, {
       method: 'POST',
       headers: {
         apikey: cleanKey,
-        Authorization: `Bearer ${cleanKey}`,
+        Authorization: `Bearer ${accessToken}`,
         'Content-Type': 'application/json',
         Prefer: 'return=representation'
       },
@@ -988,6 +1000,103 @@ export async function insertHandIntoSupabaseSession(
   } catch (err) {
     console.warn('Could not INSERT hand into Supabase session (saved locally in IndexedDB):', err);
     return null;
+  }
+}
+
+/**
+ * Upsert a Live PWA Session into Supabase (`public.sessions`) under the signed-in user's account.
+ */
+export async function upsertLiveSessionToSupabase(
+  session: Session,
+  supabaseUrl = DEFAULT_SUPABASE_URL,
+  supabaseAnonKey = DEFAULT_SUPABASE_ANON_KEY,
+  accessToken?: string | null,
+  userId?: string | null
+): Promise<boolean> {
+  if (!session.id.startsWith('tm_session_')) return false;
+  if (!accessToken) return false;
+  const sessionUuid = session.id.replace(/^tm_session_/, '');
+  const cleanUrl = (supabaseUrl || DEFAULT_SUPABASE_URL).replace(/\/+$/, '');
+  const cleanKey = (supabaseAnonKey || DEFAULT_SUPABASE_ANON_KEY).trim();
+  if (!cleanUrl || !cleanKey || !sessionUuid) return false;
+
+  const payload: Record<string, unknown> = {
+    id: sessionUuid,
+    venue: session.room || 'Live Poker',
+    game: session.stakes || '$1/$3 NLH',
+    buy_in: session.buyIn ?? 0,
+    cash_out: session.cashOut ?? session.buyIn ?? 0,
+    status: session.status || 'active',
+    created_at: session.createdAt || new Date().toISOString(),
+    ended_at: session.endedAt ?? null,
+    hands_per_hour: session.handsPerHour || 30,
+    manual_hands_dealt: session.manualHandsDealt ?? null
+  };
+  if (userId) {
+    payload.user_id = userId;
+  }
+
+  try {
+    const res = await fetch(`${cleanUrl}/rest/v1/sessions?on_conflict=id`, {
+      method: 'POST',
+      headers: {
+        apikey: cleanKey,
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+        Prefer: 'resolution=merge-duplicates,return=minimal'
+      },
+      body: JSON.stringify(payload)
+    });
+    return res.ok;
+  } catch (err) {
+    console.warn('Could not upsert live session to Supabase (saved locally in IndexedDB):', err);
+    return false;
+  }
+}
+
+/**
+ * Insert a Mood Check-In from the Live PWA Session into Supabase (`public.check_ins`).
+ */
+export async function insertCheckInIntoSupabase(
+  sessionId: string,
+  checkIn: TableMateCheckIn,
+  supabaseUrl = DEFAULT_SUPABASE_URL,
+  supabaseAnonKey = DEFAULT_SUPABASE_ANON_KEY,
+  accessToken?: string | null,
+  userId?: string | null
+): Promise<boolean> {
+  if (!sessionId.startsWith('tm_session_') || !accessToken) return false;
+  const sessionUuid = sessionId.replace(/^tm_session_/, '');
+  const cleanUrl = (supabaseUrl || DEFAULT_SUPABASE_URL).replace(/\/+$/, '');
+  const cleanKey = (supabaseAnonKey || DEFAULT_SUPABASE_ANON_KEY).trim();
+  if (!cleanUrl || !cleanKey || !sessionUuid) return false;
+
+  const payload: Record<string, unknown> = {
+    id: checkIn.id,
+    session_id: sessionUuid,
+    number: checkIn.number,
+    mental_state: checkIn.mentalState,
+    answered_at: checkIn.answeredAt || new Date().toISOString(),
+    scheduled_at: checkIn.scheduledAt || new Date().toISOString()
+  };
+  if (userId) {
+    payload.user_id = userId;
+  }
+
+  try {
+    const res = await fetch(`${cleanUrl}/rest/v1/check_ins?on_conflict=id`, {
+      method: 'POST',
+      headers: {
+        apikey: cleanKey,
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+        Prefer: 'resolution=merge-duplicates,return=minimal'
+      },
+      body: JSON.stringify(payload)
+    });
+    return res.ok;
+  } catch {
+    return false;
   }
 }
 

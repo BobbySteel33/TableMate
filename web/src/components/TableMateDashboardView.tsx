@@ -25,16 +25,22 @@ import {
   Sparkles,
   Calendar,
   FilePlus2,
-  X
+  X,
+  Radio,
+  ShieldCheck
 } from 'lucide-react';
+import { SupabaseAuthSession } from '../utils/supabaseAuth';
 
 interface TableMateDashboardViewProps {
   sessions: Session[];
   hands: HandRecord[];
+  authSession: SupabaseAuthSession | null;
   isSyncing: boolean;
   lastSyncedAt: string | null;
   syncError: string | null;
   onSyncNow: () => void;
+  onOpenAuthModal: () => void;
+  onStartLiveSession: () => void;
   onOpenSessionInLibrary: (sessionId: string) => void;
   onOpenLibrary: () => void;
   onSelectHand: (hand: HandRecord) => void;
@@ -77,10 +83,13 @@ function formatTimeRange(createdAt?: string, endedAt?: string | null): string {
 export const TableMateDashboardView: React.FC<TableMateDashboardViewProps> = ({
   sessions,
   hands,
+  authSession,
   isSyncing,
   lastSyncedAt,
   syncError,
   onSyncNow,
+  onOpenAuthModal,
+  onStartLiveSession,
   onOpenSessionInLibrary,
   onOpenLibrary,
   onSelectHand,
@@ -321,36 +330,66 @@ export const TableMateDashboardView: React.FC<TableMateDashboardViewProps> = ({
   return (
     <div className="flex-1 flex flex-col h-full overflow-y-auto bg-[#0D0E11] text-gray-200">
       {/* Top Command Header */}
-      <header className="sticky top-0 z-20 px-6 py-4 bg-[#0F1117]/95 backdrop-blur border-b border-[#1D212D] flex flex-wrap items-center justify-between gap-4">
+      <header className="sticky top-0 z-20 px-4 sm:px-6 py-3.5 bg-[#0F1117]/95 backdrop-blur border-b border-[#1D212D] flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center space-x-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary via-orange-600 to-amber-700 flex items-center justify-center shadow-lg shadow-orange-950/50">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary via-orange-600 to-amber-700 flex items-center justify-center shadow-lg shadow-orange-950/50 shrink-0">
             <Activity className="w-5 h-5 text-white" />
           </div>
           <div>
-            <div className="flex items-center space-x-2">
-              <h1 className="text-base font-extrabold tracking-tight text-white">Table Mate Hand Analyzer / Database</h1>
-              <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-                Live Sync
-              </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-sm sm:text-base font-extrabold tracking-tight text-white">Table Mate Hand Analyzer / Database</h1>
+              <button
+                type="button"
+                onClick={onOpenAuthModal}
+                className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border transition ${
+                  authSession
+                    ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/25'
+                    : 'bg-[#1A1E2B] text-gray-300 border-[#2D3448] hover:text-white'
+                }`}
+              >
+                {authSession ? `Private Cloud · ${authSession.user.email.split('@')[0]}` : 'Local Mode · Sign In'}
+              </button>
             </div>
             <p className="text-xs text-gray-400">
-              {tmSessions.length} live sessions • {tmHands.length} synced iPhone hands •{' '}
-              {lastSyncedAt
-                ? `Synced ${new Date(lastSyncedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
-                : 'Connecting to Supabase...'}
+              {tmSessions.length} live sessions • {tmHands.length} live hands •{' '}
+              {authSession
+                ? lastSyncedAt
+                  ? `Synced ${new Date(lastSyncedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
+                  : isSyncing
+                  ? 'Syncing private cloud...'
+                  : 'Private cloud ready'
+                : 'Saved privately on this device'}
             </p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <button
-            onClick={onSyncNow}
-            disabled={isSyncing}
-            className="flex items-center space-x-1.5 px-3 py-2 rounded-lg bg-[#181C26] hover:bg-[#222838] border border-[#2B3245] text-xs font-bold text-white transition disabled:opacity-60"
+            onClick={onStartLiveSession}
+            className="flex items-center space-x-1.5 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-extrabold text-white shadow-lg shadow-emerald-950/40 transition"
           >
-            <RefreshCw className={`w-3.5 h-3.5 text-emerald-400 ${isSyncing ? 'animate-spin' : ''}`} />
-            <span>{isSyncing ? 'Syncing...' : 'Sync iPhone'}</span>
+            <Radio className="w-3.5 h-3.5" />
+            <span>Live Session</span>
           </button>
+
+          {authSession ? (
+            <button
+              onClick={onSyncNow}
+              disabled={isSyncing}
+              className="flex items-center space-x-1.5 px-3 py-2 rounded-lg bg-[#181C26] hover:bg-[#222838] border border-[#2B3245] text-xs font-bold text-white transition disabled:opacity-60"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 text-emerald-400 ${isSyncing ? 'animate-spin' : ''}`} />
+              <span>{isSyncing ? 'Syncing...' : 'Sync Cloud'}</span>
+            </button>
+          ) : (
+            <button
+              onClick={onOpenAuthModal}
+              className="flex items-center space-x-1.5 px-3 py-2 rounded-lg bg-[#181C26] hover:bg-[#222838] border border-emerald-500/35 text-xs font-bold text-emerald-300 transition"
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>Sign In to Sync</span>
+            </button>
+          )}
 
           <button
             onClick={() => downloadSessionsCSV(filteredSessions)}
@@ -358,7 +397,7 @@ export const TableMateDashboardView: React.FC<TableMateDashboardViewProps> = ({
             className="flex items-center space-x-1.5 px-3 py-2 rounded-lg bg-[#181C26] hover:bg-[#222838] border border-[#2B3245] text-xs font-semibold text-gray-300 hover:text-white transition disabled:opacity-40"
           >
             <Download className="w-3.5 h-3.5 text-sky-400" />
-            <span>Sessions CSV</span>
+            <span className="hidden sm:inline">Sessions CSV</span>
           </button>
 
           <button
@@ -367,7 +406,7 @@ export const TableMateDashboardView: React.FC<TableMateDashboardViewProps> = ({
             className="flex items-center space-x-1.5 px-3 py-2 rounded-lg bg-[#181C26] hover:bg-[#222838] border border-[#2B3245] text-xs font-semibold text-gray-300 hover:text-white transition disabled:opacity-40"
           >
             <Download className="w-3.5 h-3.5 text-amber-400" />
-            <span>Hands CSV</span>
+            <span className="hidden sm:inline">Hands CSV</span>
           </button>
 
           {onOpenVoiceHand && (
@@ -376,7 +415,7 @@ export const TableMateDashboardView: React.FC<TableMateDashboardViewProps> = ({
               className="flex items-center space-x-1.5 px-3 py-2 rounded-lg bg-primary/15 hover:bg-primary/25 border border-primary/40 text-xs font-bold text-primary transition"
             >
               <Mic className="w-3.5 h-3.5" />
-              <span>Talk Hand</span>
+              <span className="hidden sm:inline">Talk Hand</span>
             </button>
           )}
 
@@ -385,7 +424,7 @@ export const TableMateDashboardView: React.FC<TableMateDashboardViewProps> = ({
             className="flex items-center space-x-1.5 px-3.5 py-2 rounded-lg bg-primary hover:bg-orange-600 text-xs font-bold text-white shadow-lg shadow-orange-950/40 transition"
           >
             <Library className="w-3.5 h-3.5" />
-            <span>Hand Library ({hands.length})</span>
+            <span>Library ({hands.length})</span>
           </button>
         </div>
       </header>

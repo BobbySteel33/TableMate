@@ -195,6 +195,32 @@ export async function saveMultipleSessions(sessions: Session[]): Promise<void> {
   });
 }
 
+/**
+ * Removes all cloud-synced Table Mate records (`tm_` hands and `tm_session_` sessions)
+ * from local IndexedDB when a user signs out so accounts stay isolated on shared browsers.
+ */
+export async function clearCloudSyncedRecords(): Promise<void> {
+  const [allH, allS] = await Promise.all([getAllHands(), getAllSessions()]);
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(['hands', 'sessions'], 'readwrite');
+    const handStore = tx.objectStore('hands');
+    const sessionStore = tx.objectStore('sessions');
+    for (const h of allH) {
+      if (h.id.startsWith('tm_')) {
+        handStore.delete(h.id);
+      }
+    }
+    for (const s of allS) {
+      if (s.id.startsWith('tm_session_') || s.source === 'tablemate') {
+        sessionStore.delete(s.id);
+      }
+    }
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
 export async function getAllProfiles(): Promise<PlayerProfile[]> {
   const db = await openDB();
   return new Promise((resolve, reject) => {

@@ -4,7 +4,8 @@ import {
   Session,
   PlayerProfile,
   SpotStatistic,
-  Position
+  Position,
+  TableMateCheckIn
 } from './types/poker';
 import {
   initializeStorage,
@@ -19,6 +20,7 @@ import {
   deleteHands,
   saveSession,
   saveMultipleSessions,
+  clearCloudSyncedRecords,
   saveProfile,
   saveSettings,
   saveCustomPreset,
@@ -34,6 +36,8 @@ import { HandLibraryView } from './components/HandLibraryView';
 import { InteractiveReplayer } from './components/InteractiveReplayer';
 import { PlayerProfilesView } from './components/PlayerProfilesView';
 import { MySpotsView } from './components/MySpotsView';
+import { LiveSessionPWAView } from './components/LiveSessionPWAView';
+import { AuthModal } from './components/AuthModal';
 import { VoiceHandModal } from './components/VoiceHandModal';
 import { AI_VOICE_SESSION_ID, AI_VOICE_SESSION_NAME } from './utils/geminiHandParser';
 import { HandImporterModal } from './components/HandImporterModal';
@@ -43,8 +47,16 @@ import {
   fetchAndConvertTableMateData,
   mergeSyncedTableMateData,
   syncEnrichedHandToSupabase,
-  insertHandIntoSupabaseSession
+  insertHandIntoSupabaseSession,
+  upsertLiveSessionToSupabase,
+  insertCheckInIntoSupabase
 } from './utils/supabaseTableMateSync';
+import {
+  SupabaseAuthSession,
+  getStoredAuthSession,
+  getValidAuthSession,
+  signOutFromSupabase
+} from './utils/supabaseAuth';
 import {
   LayoutDashboard,
   Library,
@@ -56,7 +68,9 @@ import {
   Settings as SettingsIcon,
   Flame,
   UploadCloud,
-  RefreshCw
+  RefreshCw,
+  Radio,
+  UserCircle
 } from 'lucide-react';
 
 function normalizeHandRecord(hand: HandRecord): { hand: HandRecord; changed: boolean } {
@@ -205,18 +219,29 @@ function normalizeHandRecord(hand: HandRecord): { hand: HandRecord; changed: boo
 }
 
 export default function App() {
-  const [activeView, setActiveView] = useState<'dashboard' | 'library' | 'replayer' | 'players' | 'spots'>('dashboard');
+  const [activeView, setActiveView] = useState<'live' | 'dashboard' | 'library' | 'replayer' | 'players' | 'spots'>(() => {
+    try {
+      const isStandalone =
+        window.matchMedia?.('(display-mode: standalone)').matches ||
+        (window.navigator as any).standalone === true;
+      const hasActiveLive = Boolean(localStorage.getItem('tablemate_pwa_active_live_session_v1'));
+      if (isStandalone || hasActiveLive) return 'live';
+    } catch {}
+    return 'dashboard';
+  });
   const [hands, setHands] = useState<HandRecord[]>([]);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [profiles, setProfiles] = useState<PlayerProfile[]>([]);
   const [customPresets, setCustomPresets] = useState<RangePreset[]>([]);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
+  const [authSession, setAuthSession] = useState<SupabaseAuthSession | null>(() => getStoredAuthSession());
   
   const [selectedHandId, setSelectedHandId] = useState<string | null>(null);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [isImporterOpen, setIsImporterOpen] = useState(false);
   const [isVoiceModalOpen, setIsVoiceModalOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [handToEnrich, setHandToEnrich] = useState<HandRecord | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSyncingCloud, setIsSyncingCloud] = useState(false);
@@ -233,9 +258,13 @@ export default function App() {
     }
   }, []);
 
-  // Sync live Table Mate sessions, mood check-ins, and hands from Supabase
+  // Sync live Table Mate sessions, mood check-ins, and hands from Supabase (strictly authenticated per-user)
   const syncTableMateFromCloud = useCallback(
-    async (overrideUrl?: string, overrideKey?: string): Promise<{ ok: boolean; msg: string }> => {
+    async (
+      overrideUrl?: string,
+      overrideKey?: string,
+      overrideAuth?: SupabaseAuthSession | null
+    ): Promise<{ ok: boolean; msg: string }> => {
       setIsSyncingCloud(true);
       setSyncError(null);
       try {
@@ -243,7 +272,18 @@ export default function App() {
         const url = overrideUrl || currentSettings.supabaseUrl;
         const key = overrideKey || currentSettings.supabaseAnonKey;
 
-        const syncSummary = await fetchAndConvertTableMateData(url, key);
+        const validAuth =
+          overrideAuth !== undefined ? overrideAuth : await getValidAuthSession(url, key);
+        setAuthSession(validAuth);
+
+        if (!validAuth?.accessToken) {
+          return {
+            ok: false,
+            msg: 'Sign in to sync your private Table Mate cloud sessions.'
+          };
+        }
+
+        const syncSummary = await fetchAndConvertTableMateData(url, key, validAuth.accessToken);
         const [existingH, existingS] = await Promise.all([getAllHands(), getAllSessions()]);
         const { mergedHands, mergedSessions } = mergeSyncedTableMateData(existingH, existingS, syncSummary);
 
@@ -275,7 +315,7 @@ export default function App() {
     []
   );
 
-  // Load data from IndexedDB, then auto-sync from Table Mate Supabase
+  // Load data from IndexedDB, then auto-sync from Supabase ONLY if signed in
   const refreshData = useCallback(async () => {
     try {
       await initializeStorage();
@@ -316,9 +356,12 @@ export default function App() {
         setSelectedHandId(prev => prev || normalizedHands[0].id);
       }
 
-      // Background live sync from Table Mate iPhone (Supabase)
-      if (appSettings.autoSyncTableMate !== false) {
-        syncTableMateFromCloud(appSettings.supabaseUrl, appSettings.supabaseAnonKey).catch(() => {});
+      // Check existing auth session; only auto-sync cloud if user is explicitly signed in
+      const validAuth = await getValidAuthSession(appSettings.supabaseUrl, appSettings.supabaseAnonKey);
+      setAuthSession(validAuth);
+
+      if (validAuth?.accessToken && appSettings.autoSyncTableMate !== false) {
+        syncTableMateFromCloud(appSettings.supabaseUrl, appSettings.supabaseAnonKey, validAuth).catch(() => {});
       }
     } catch (err) {
       console.error('Error initializing data:', err);
@@ -330,6 +373,107 @@ export default function App() {
   useEffect(() => {
     refreshData();
   }, [refreshData]);
+
+  // Sign-In / Sign-Up success: store session and immediately pull this user's private cloud data
+  const handleAuthSuccess = async (newAuth: SupabaseAuthSession) => {
+    setAuthSession(newAuth);
+    setSyncError(null);
+    await syncTableMateFromCloud(settings.supabaseUrl, settings.supabaseAnonKey, newAuth);
+  };
+
+  // Sign-Out: clear auth token + wipe cached cloud-synced Table Mate rows from IndexedDB so accounts stay isolated
+  const handleSignOut = async () => {
+    await signOutFromSupabase(settings.supabaseUrl, settings.supabaseAnonKey);
+    setAuthSession(null);
+    setLastSyncedAt(null);
+    setSyncError(null);
+    await clearCloudSyncedRecords();
+    const [remainingH, remainingS] = await Promise.all([getAllHands(), getAllSessions()]);
+    setHands(remainingH);
+    setSessions(remainingS);
+    setActiveSessionId(null);
+    setSelectedHandId(remainingH[0]?.id || null);
+  };
+
+  // Live PWA Session handlers (always save locally to IndexedDB + sync privately to Supabase if signed in)
+  const handleUpsertLiveSession = async (session: Session) => {
+    await saveSession(session);
+    setSessions(prev => {
+      const exists = prev.some(s => s.id === session.id);
+      return exists ? prev.map(s => (s.id === session.id ? session : s)) : [session, ...prev];
+    });
+
+    const validAuth = await getValidAuthSession(settings.supabaseUrl, settings.supabaseAnonKey);
+    if (validAuth?.accessToken) {
+      upsertLiveSessionToSupabase(
+        session,
+        settings.supabaseUrl,
+        settings.supabaseAnonKey,
+        validAuth.accessToken,
+        validAuth.user.id
+      ).catch(() => {});
+    }
+  };
+
+  const handleLogLiveHand = async (hand: HandRecord, updatedSession: Session, rawText: string) => {
+    let savedHand = normalizeHandRecord(hand).hand;
+    const validAuth = await getValidAuthSession(settings.supabaseUrl, settings.supabaseAnonKey);
+
+    if (validAuth?.accessToken && updatedSession.id.startsWith('tm_session_')) {
+      // Ensure parent session exists in cloud first, then insert hand
+      await upsertLiveSessionToSupabase(
+        updatedSession,
+        settings.supabaseUrl,
+        settings.supabaseAnonKey,
+        validAuth.accessToken,
+        validAuth.user.id
+      ).catch(() => {});
+
+      const createdUuid = await insertHandIntoSupabaseSession(
+        savedHand,
+        updatedSession.id,
+        rawText,
+        settings.supabaseUrl,
+        settings.supabaseAnonKey,
+        validAuth.accessToken,
+        validAuth.user.id
+      ).catch(() => null);
+
+      if (createdUuid) {
+        savedHand = { ...savedHand, id: `tm_${createdUuid}` };
+      }
+    }
+
+    await Promise.all([saveHand(savedHand), saveSession(updatedSession)]);
+    setHands(prev => [savedHand, ...prev]);
+    setSessions(prev => {
+      const exists = prev.some(s => s.id === updatedSession.id);
+      return exists
+        ? prev.map(s => (s.id === updatedSession.id ? updatedSession : s))
+        : [updatedSession, ...prev];
+    });
+  };
+
+  const handleLogCheckIn = async (
+    sessionId: string,
+    checkIn: TableMateCheckIn,
+    updatedSession: Session
+  ) => {
+    await saveSession(updatedSession);
+    setSessions(prev => prev.map(s => (s.id === updatedSession.id ? updatedSession : s)));
+
+    const validAuth = await getValidAuthSession(settings.supabaseUrl, settings.supabaseAnonKey);
+    if (validAuth?.accessToken) {
+      insertCheckInIntoSupabase(
+        sessionId,
+        checkIn,
+        settings.supabaseUrl,
+        settings.supabaseAnonKey,
+        validAuth.accessToken,
+        validAuth.user.id
+      ).catch(() => {});
+    }
+  };
 
   // Selected Hand Object
   const selectedHand = hands.find(h => h.id === selectedHandId) || hands[0] || null;
@@ -346,7 +490,7 @@ export default function App() {
     setHands(prev => prev.map(h => (h.id === updatedHand.id ? updatedHand : h)));
   };
 
-  // Enrich an existing quick-logged VPIP hand with full hand history details (Paste or AI Voice)
+  // Enrich an existing quick-logged VPIP hand with full hand history details (Manual, Paste, or AI Voice)
   const handleSaveEnrichedHand = async (
     enrichedHand: HandRecord,
     rawSourceText: string,
@@ -359,14 +503,18 @@ export default function App() {
     await saveHand(normalized);
     setHands(prev => prev.map(h => (h.id === normalized.id ? normalized : h)));
 
-    // Best-effort cloud sync back to Supabase for Table Mate hands
+    // Best-effort cloud sync back to Supabase for Table Mate hands (only when signed in)
     if (normalized.id.startsWith('tm_')) {
-      syncEnrichedHandToSupabase(
-        normalized,
-        rawSourceText,
-        settings.supabaseUrl,
-        settings.supabaseAnonKey
-      ).catch(() => {});
+      const validAuth = await getValidAuthSession(settings.supabaseUrl, settings.supabaseAnonKey);
+      if (validAuth?.accessToken) {
+        syncEnrichedHandToSupabase(
+          normalized,
+          rawSourceText,
+          settings.supabaseUrl,
+          settings.supabaseAnonKey,
+          validAuth.accessToken
+        ).catch(() => {});
+      }
     }
 
     if (launchReplayer) {
@@ -416,17 +564,20 @@ export default function App() {
     rawText = ''
   ) => {
     const normalizedImported = importedHands.map(h => normalizeHandRecord(h).hand);
+    const validAuth = await getValidAuthSession(settings.supabaseUrl, settings.supabaseAnonKey);
 
-    // If adding into a Table Mate cloud session, best-effort INSERT into Supabase so it syncs everywhere
+    // If adding into a Table Mate cloud session while signed in, best-effort INSERT into Supabase
     const finalHands: HandRecord[] = [];
     for (const h of normalizedImported) {
-      if (isExistingSession && targetSession.id.startsWith('tm_session_')) {
+      if (isExistingSession && targetSession.id.startsWith('tm_session_') && validAuth?.accessToken) {
         const createdUuid = await insertHandIntoSupabaseSession(
           h,
           targetSession.id,
           rawText,
           settings.supabaseUrl,
-          settings.supabaseAnonKey
+          settings.supabaseAnonKey,
+          validAuth.accessToken,
+          validAuth.user.id
         );
         if (createdUuid) {
           finalHands.push({ ...h, id: `tm_${createdUuid}`, needsDetails: false });
@@ -456,6 +607,7 @@ export default function App() {
     const targetSession = sessions.find(s => s.id === targetSessionId);
     if (!targetSession || handIds.length === 0) return;
 
+    const validAuth = await getValidAuthSession(settings.supabaseUrl, settings.supabaseAnonKey);
     const idSet = new Set(handIds);
     const isTmTarget =
       targetSession.id.startsWith('tm_session_') || targetSession.source === 'tablemate';
@@ -477,14 +629,16 @@ export default function App() {
           : h.tags
       };
 
-      // If moving a locally imported hand into a Table Mate cloud session, best-effort INSERT into Supabase
-      if (targetSession.id.startsWith('tm_session_') && !h.id.startsWith('tm_')) {
+      // If moving a locally imported hand into a Table Mate cloud session while signed in, INSERT into Supabase
+      if (targetSession.id.startsWith('tm_session_') && !h.id.startsWith('tm_') && validAuth?.accessToken) {
         const createdUuid = await insertHandIntoSupabaseSession(
           moved,
           targetSession.id,
           moved.notes || '',
           settings.supabaseUrl,
-          settings.supabaseAnonKey
+          settings.supabaseAnonKey,
+          validAuth.accessToken,
+          validAuth.user.id
         );
         if (createdUuid) {
           oldIdsToRemove.push(h.id);
@@ -587,10 +741,10 @@ export default function App() {
   }
 
   return (
-    <div className="flex h-screen w-screen bg-[#0D0E11] text-gray-200 overflow-hidden font-sans">
+    <div className="flex flex-col md:flex-row h-[100dvh] w-screen bg-[#0D0E11] text-gray-200 overflow-hidden font-sans">
       
-      {/* Far-Left Navigation Sidebar (modeled on screenshots) */}
-      <aside className="w-14 shrink-0 bg-[#0A0B0E] border-r border-[#1B1E26] flex flex-col items-center justify-between py-4 z-40 select-none">
+      {/* Desktop Far-Left Navigation Sidebar */}
+      <aside className="hidden md:flex w-14 shrink-0 bg-[#0A0B0E] border-r border-[#1B1E26] flex-col items-center justify-between py-4 z-40 select-none">
         
         {/* Top: Logo & Main Navigation */}
         <div className="flex flex-col items-center space-y-6">
@@ -606,6 +760,22 @@ export default function App() {
 
           {/* Navigation Nav Icons */}
           <nav className="flex flex-col space-y-2">
+
+            {/* Live Session / Stealth Chat (PWA Logger) */}
+            <button
+              onClick={() => setActiveView('live')}
+              title="Live Session — Stealth Chat & VPIP Logger"
+              className={`p-2.5 rounded-xl transition relative group ${
+                activeView === 'live'
+                  ? 'bg-emerald-500/15 text-emerald-400'
+                  : 'text-emerald-400/80 hover:text-emerald-300 hover:bg-[#151720]'
+              }`}
+            >
+              <Radio className="w-5 h-5" />
+              {activeView === 'live' && (
+                <span className="absolute left-0 top-2 bottom-2 w-0.5 bg-emerald-400 rounded-r" />
+              )}
+            </button>
 
             {/* Table Mate Hand Analyzer / Database Dashboard */}
             <button
@@ -705,8 +875,25 @@ export default function App() {
           </nav>
         </div>
 
-        {/* Bottom: Optional AI Mode Toggle, Import & Settings */}
-        <div className="flex flex-col items-center space-y-3">
+        {/* Bottom: Account, AI Mode Toggle, Cloud Sync, Import & Settings */}
+        <div className="flex flex-col items-center space-y-2.5">
+
+          {/* Account / Private Cloud Login */}
+          <button
+            onClick={() => setIsAuthModalOpen(true)}
+            title={
+              authSession
+                ? `Signed in as ${authSession.user.email} (Private Cloud Sync Active)`
+                : 'Sign In / Create Private Account for Cloud Sync'
+            }
+            className={`w-9 h-9 rounded-xl flex items-center justify-center transition border ${
+              authSession
+                ? 'bg-emerald-600/20 border-emerald-500/45 text-emerald-300 font-extrabold text-xs uppercase'
+                : 'bg-[#151822] border-[#252A37] text-gray-400 hover:text-white hover:border-emerald-500/40'
+            }`}
+          >
+            {authSession ? (authSession.user.email || 'U')[0] : <UserCircle className="w-5 h-5" />}
+          </button>
 
           {/* Quick Toggle for Optional AI Voice Edition */}
           <button
@@ -731,15 +918,23 @@ export default function App() {
             <Sparkles className="w-5 h-5" />
           </button>
 
-          {/* Quick Table Mate iPhone Cloud Sync */}
+          {/* Quick Table Mate Private Cloud Sync */}
           <button
-            onClick={() => syncTableMateFromCloud()}
+            onClick={() => {
+              if (!authSession) {
+                setIsAuthModalOpen(true);
+              } else {
+                syncTableMateFromCloud();
+              }
+            }}
             disabled={isSyncingCloud}
-            title="Sync Table Mate iPhone Sessions & Hands"
+            title={authSession ? 'Sync Private Cloud Sessions & Hands' : 'Sign In to Sync Cloud Data'}
             className={`p-2.5 rounded-xl transition ${
               isSyncingCloud
                 ? 'bg-emerald-500/15 text-emerald-400'
-                : 'text-emerald-400 hover:text-emerald-300 hover:bg-[#151720]'
+                : authSession
+                ? 'text-emerald-400 hover:text-emerald-300 hover:bg-[#151720]'
+                : 'text-gray-500 hover:text-emerald-400 hover:bg-[#151720]'
             }`}
           >
             <RefreshCw className={`w-5 h-5 ${isSyncingCloud ? 'animate-spin' : ''}`} />
@@ -768,17 +963,40 @@ export default function App() {
       </aside>
 
       {/* Main App Content View */}
-      <main className="flex-1 flex flex-col h-full overflow-hidden">
+      <main className="flex-1 flex flex-col min-h-0 overflow-hidden">
+        {activeView === 'live' && (
+          <LiveSessionPWAView
+            defaultTableSize={settings.defaultLiveTableSize}
+            authSession={authSession}
+            onOpenAuthModal={() => setIsAuthModalOpen(true)}
+            onUpsertLiveSession={handleUpsertLiveSession}
+            onLogLiveHand={handleLogLiveHand}
+            onLogCheckIn={handleLogCheckIn}
+            onOpenSessionInLibrary={(sessionId) => {
+              setActiveSessionId(sessionId);
+              setActiveView('library');
+            }}
+            onOpenDashboard={() => setActiveView('dashboard')}
+          />
+        )}
+
         {activeView === 'dashboard' && (
           <TableMateDashboardView
             sessions={sessions}
             hands={hands}
+            authSession={authSession}
             isSyncing={isSyncingCloud}
             lastSyncedAt={lastSyncedAt}
             syncError={syncError}
             onSyncNow={() => {
-              syncTableMateFromCloud();
+              if (!authSession) {
+                setIsAuthModalOpen(true);
+              } else {
+                syncTableMateFromCloud();
+              }
             }}
+            onOpenAuthModal={() => setIsAuthModalOpen(true)}
+            onStartLiveSession={() => setActiveView('live')}
             onOpenSessionInLibrary={(sessionId) => {
               setActiveSessionId(sessionId);
               setActiveView('library');
@@ -844,6 +1062,67 @@ export default function App() {
         )}
       </main>
 
+      {/* Mobile Bottom Navigation Bar (iPhone / Android PWA Home Screen) */}
+      <nav
+        className="md:hidden shrink-0 bg-[#0A0B0E]/95 backdrop-blur border-t border-[#1D212D] grid grid-cols-5 px-1 pt-1.5 z-40 select-none"
+        style={{ paddingBottom: 'max(0.45rem, env(safe-area-inset-bottom))' }}
+      >
+        <button
+          type="button"
+          onClick={() => setActiveView('live')}
+          className={`flex flex-col items-center justify-center py-1 rounded-lg transition ${
+            activeView === 'live' ? 'text-emerald-400' : 'text-gray-400'
+          }`}
+        >
+          <Radio className="w-5 h-5" />
+          <span className="text-[10px] font-bold mt-0.5">Live</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveView('dashboard')}
+          className={`flex flex-col items-center justify-center py-1 rounded-lg transition ${
+            activeView === 'dashboard' ? 'text-primary' : 'text-gray-400'
+          }`}
+        >
+          <LayoutDashboard className="w-5 h-5" />
+          <span className="text-[10px] font-bold mt-0.5">Home</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveView('library')}
+          className={`flex flex-col items-center justify-center py-1 rounded-lg transition ${
+            activeView === 'library' ? 'text-primary' : 'text-gray-400'
+          }`}
+        >
+          <Library className="w-5 h-5" />
+          <span className="text-[10px] font-bold mt-0.5">Library</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveView('replayer')}
+          className={`flex flex-col items-center justify-center py-1 rounded-lg transition ${
+            activeView === 'replayer' ? 'text-primary' : 'text-gray-400'
+          }`}
+        >
+          <PlaySquare className="w-5 h-5" />
+          <span className="text-[10px] font-bold mt-0.5">Replayer</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setIsAuthModalOpen(true)}
+          className={`flex flex-col items-center justify-center py-1 rounded-lg transition ${
+            authSession ? 'text-emerald-400' : 'text-gray-400'
+          }`}
+        >
+          <UserCircle className="w-5 h-5" />
+          <span className="text-[10px] font-bold mt-0.5">{authSession ? 'Cloud' : 'Sign In'}</span>
+        </button>
+      </nav>
+
       {/* Hand Importer Modal */}
       <HandImporterModal
         isOpen={isImporterOpen}
@@ -863,7 +1142,7 @@ export default function App() {
         onLaunchInReplayer={handleSaveVoiceHand}
       />
 
-      {/* Fill In Hand Details Modal (Paste Single Hand OR AI Voice) */}
+      {/* Fill In Hand Details Modal (Manual, Paste Single Hand, OR AI Voice) */}
       <FillHandDetailsModal
         hand={handToEnrich}
         isOpen={Boolean(handToEnrich)}
@@ -871,6 +1150,22 @@ export default function App() {
         settings={settings}
         onUpdateSettings={handleUpdateSettings}
         onSaveEnrichedHand={handleSaveEnrichedHand}
+      />
+
+      {/* Private Account Sign-In / Sign-Up Modal */}
+      <AuthModal
+        isOpen={isAuthModalOpen}
+        onClose={() => setIsAuthModalOpen(false)}
+        authSession={authSession}
+        supabaseUrl={settings.supabaseUrl}
+        supabaseAnonKey={settings.supabaseAnonKey}
+        isSyncing={isSyncingCloud}
+        lastSyncedAt={lastSyncedAt}
+        onAuthSuccess={handleAuthSuccess}
+        onSignOut={handleSignOut}
+        onSyncNow={async () => {
+          await syncTableMateFromCloud();
+        }}
       />
 
       {/* Settings Modal */}
