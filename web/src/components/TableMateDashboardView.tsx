@@ -174,13 +174,16 @@ export const TableMateDashboardView: React.FC<TableMateDashboardViewProps> = ({
       const mins = s.durationMinutes || 0;
       totalMinutes += mins;
 
-      const dealt =
-        s.manualHandsDealt && s.manualHandsDealt > 0
-          ? s.manualHandsDealt
-          : Math.max(s.handCount, Math.round((mins / 60) * (s.handsPerHour || 30)));
-      estTotalHandsDealt += dealt;
+      const sessionVpip = s.vpipHandsCount ?? s.handCount;
+      if (sessionVpip > 0) {
+        const dealt =
+          s.manualHandsDealt && s.manualHandsDealt > 0
+            ? s.manualHandsDealt
+            : Math.max(s.handCount, Math.round((mins / 60) * (s.handsPerHour || 30)));
+        estTotalHandsDealt += dealt;
+      }
 
-      vpipHands += s.vpipHandsCount ?? s.handCount;
+      vpipHands += sessionVpip;
       pfrHands += s.pfrHandsCount ?? 0;
       wonCount += s.wonHandsCount ?? 0;
       whiffedCount += s.whiffedHandsCount ?? 0;
