@@ -499,8 +499,8 @@ export const HandLibraryView: React.FC<HandLibraryViewProps> = ({
           
           {/* Table Header */}
           <thead>
-            <tr className="border-b border-[#202533] text-[10px] uppercase font-bold tracking-wider text-gray-400">
-              <th className="py-2.5 px-2 w-8">
+            <tr className="border-b border-[#242938] text-[11px] uppercase font-extrabold tracking-wider text-gray-300">
+              <th className="py-3 px-2 w-8">
                 <input
                   type="checkbox"
                   checked={selectedHandIds.size > 0 && selectedHandIds.size === filteredHands.length}
@@ -508,35 +508,35 @@ export const HandLibraryView: React.FC<HandLibraryViewProps> = ({
                   className="rounded bg-[#1A1E29] border-[#2E3547] accent-primary"
                 />
               </th>
-              <th className="py-2.5 px-2 cursor-pointer hover:text-white" onClick={() => handleSort('date')}>
+              <th className="py-3 px-2 cursor-pointer hover:text-white" onClick={() => handleSort('date')}>
                 <div className="flex items-center space-x-1">
                   <span>DATE</span>
-                  <ArrowUpDown className="w-3 h-3" />
+                  <ArrowUpDown className="w-3.5 h-3.5" />
                 </div>
               </th>
-              <th className="py-2.5 px-2">ROOM</th>
-              <th className="py-2.5 px-2">POS</th>
-              <th className="py-2.5 px-2">STAKES</th>
-              <th className="py-2.5 px-2">TYPE</th>
-              <th className="py-2.5 px-2">STACK</th>
-              <th className="py-2.5 px-2 min-w-[80px]">HAND</th>
-              <th className="py-2.5 px-2 min-w-[120px]">FLOP</th>
-              <th className="py-2.5 px-2 min-w-[40px]">TURN</th>
-              <th className="py-2.5 px-2 min-w-[40px]">RIVER</th>
-              <th className="py-2.5 px-2 cursor-pointer hover:text-white" onClick={() => handleSort('netResultBB')}>
+              <th className="py-3 px-2">ROOM</th>
+              <th className="py-3 px-2">POS</th>
+              <th className="py-3 px-2">STAKES</th>
+              <th className="py-3 px-2">TYPE</th>
+              <th className="py-3 px-2">STACK</th>
+              <th className="py-3 px-2 min-w-[88px]">HAND</th>
+              <th className="py-3 px-2 min-w-[132px]">FLOP</th>
+              <th className="py-3 px-2 min-w-[46px]">TURN</th>
+              <th className="py-3 px-2 min-w-[46px]">RIVER</th>
+              <th className="py-3 px-2 cursor-pointer hover:text-white" onClick={() => handleSort('netResultBB')}>
                 <div className="flex items-center space-x-1">
                   <span>RESULT</span>
-                  <ArrowUpDown className="w-3 h-3" />
+                  <ArrowUpDown className="w-3.5 h-3.5" />
                 </div>
               </th>
-              <th className="py-2.5 px-2">TAGS</th>
-              <th className="py-2.5 px-2 text-right">NOTES</th>
-              <th className="py-2.5 px-2 text-center w-32">ACTION</th>
+              <th className="py-3 px-2">TAGS</th>
+              <th className="py-3 px-2 text-right">NOTES</th>
+              <th className="py-3 px-2 text-center w-36">ACTION</th>
             </tr>
           </thead>
 
           {/* Table Rows */}
-          <tbody className="divide-y divide-[#181B24]">
+          <tbody className="divide-y divide-[#1A1E28] text-[13.5px]">
             {filteredHands.map(hand => {
               const isSelected = selectedHandIds.has(hand.id);
               const missingDetails = isHandMissingDetails(hand);
@@ -554,7 +554,7 @@ export const HandLibraryView: React.FC<HandLibraryViewProps> = ({
                   }`}
                 >
                   {/* Checkbox */}
-                  <td className="py-3 px-2" onClick={e => e.stopPropagation()}>
+                  <td className="py-3.5 px-2" onClick={e => e.stopPropagation()}>
                     <input
                       type="checkbox"
                       checked={isSelected}
@@ -564,80 +564,80 @@ export const HandLibraryView: React.FC<HandLibraryViewProps> = ({
                   </td>
 
                   {/* Date */}
-                  <td className="py-3 px-2 font-mono text-gray-300">
+                  <td className="py-3.5 px-2 font-mono font-semibold text-gray-200 whitespace-nowrap">
                     {hand.date}
                   </td>
 
                   {/* Room / Venue */}
-                  <td className="py-3 px-2">
-                    <span className="inline-flex items-center space-x-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#1C202C] text-gray-300">
+                  <td className="py-3.5 px-2">
+                    <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[11px] font-bold bg-[#1E2330] text-gray-200">
                       {hand.room.includes('Stars') ? '★ Stars' : '♠ Live'}
                     </span>
                   </td>
 
                   {/* Position */}
-                  <td className="py-3 px-2 font-bold font-mono text-primary">
+                  <td className="py-3.5 px-2 font-extrabold font-mono text-sm text-primary">
                     {hand.heroPosition}
                   </td>
 
                   {/* Stakes */}
-                  <td className="py-3 px-2 text-gray-400 font-mono">
+                  <td className="py-3.5 px-2 text-gray-200 font-mono font-semibold">
                     {hand.stakes.replace(' Live', '')}
                   </td>
 
                   {/* Table Size */}
-                  <td className="py-3 px-2 text-gray-500 font-mono">
+                  <td className="py-3.5 px-2 text-gray-300 font-mono font-semibold">
                     {hand.tableSize.replace('-max', 'm')}
                   </td>
 
                   {/* Stack */}
-                  <td className="py-3 px-2 font-mono text-gray-300">
+                  <td className="py-3.5 px-2 font-mono font-bold text-gray-100">
                     {hand.effectiveStackBB}
                   </td>
 
                   {/* Hero Hand Cards */}
-                  <td className="py-3 px-2">
-                    <div className="flex space-x-1">
+                  <td className="py-3.5 px-2">
+                    <div className="flex space-x-1.5">
                       <CardView card={hand.heroCards[0]} size="xs" fourColorDeck={fourColorDeck} />
                       <CardView card={hand.heroCards[1]} size="xs" fourColorDeck={fourColorDeck} />
                     </div>
                   </td>
 
                   {/* Flop Cards */}
-                  <td className="py-3 px-2">
+                  <td className="py-3.5 px-2">
                     {hand.flop ? (
-                      <div className="flex space-x-1">
+                      <div className="flex space-x-1.5">
                         <CardView card={hand.flop[0]} size="xs" fourColorDeck={fourColorDeck} />
                         <CardView card={hand.flop[1]} size="xs" fourColorDeck={fourColorDeck} />
                         <CardView card={hand.flop[2]} size="xs" fourColorDeck={fourColorDeck} />
                       </div>
                     ) : (
-                      <span className="text-gray-600">—</span>
+                      <span className="text-gray-500 font-bold">—</span>
                     )}
                   </td>
 
                   {/* Turn Card */}
-                  <td className="py-3 px-2">
+                  <td className="py-3.5 px-2">
                     {hand.turn ? (
                       <CardView card={hand.turn} size="xs" fourColorDeck={fourColorDeck} />
                     ) : (
-                      <span className="text-gray-600">—</span>
+                      <span className="text-gray-500 font-bold">—</span>
                     )}
                   </td>
 
                   {/* River Card */}
-                  <td className="py-3 px-2">
+                  <td className="py-3.5 px-2">
                     {hand.river ? (
                       <CardView card={hand.river} size="xs" fourColorDeck={fourColorDeck} />
                     ) : (
-                      <span className="text-gray-600">—</span>
+                      <span className="text-gray-500 font-bold">—</span>
                     )}
                   </td>
 
                   {/* Result (BB / $) — hide placeholder amount on Quick Log hands without recorded P/L */}
-                  <td className="py-3 px-2 font-mono font-extrabold whitespace-nowrap">
+                  <td className="py-3.5 px-2 font-mono font-extrabold text-sm whitespace-nowrap">
                     {missingDetails && hand.netResult === 0 && hand.netResultBB === 0 ? (
-                      <span className="text-gray-600 font-normal" title="No amount logged yet">
+                      <span className="text-gray-500 font-bold" title="No amount logged yet">
                         —
                       </span>
                     ) : (
@@ -648,18 +648,18 @@ export const HandLibraryView: React.FC<HandLibraryViewProps> = ({
                   </td>
 
                   {/* Tags (+ Quick Log status pill when incomplete) */}
-                  <td className="py-3 px-2">
-                    <div className="flex flex-wrap items-center gap-1 max-w-[210px]">
+                  <td className="py-3.5 px-2">
+                    <div className="flex flex-wrap items-center gap-1.5 max-w-[230px]">
                       {missingDetails && (
                         <span
                           title="Quick-logged hand without full hand history — click + Details to fill in"
-                          className="px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase bg-amber-500/20 text-amber-300 border border-amber-500/50 whitespace-nowrap"
+                          className="px-2 py-0.5 rounded text-[11px] font-extrabold uppercase bg-amber-500/20 text-amber-300 border border-amber-500/50 whitespace-nowrap"
                         >
                           Quick Log
                         </span>
                       )}
                       {hand.tags?.slice(0, 2).map(tag => (
-                        <span key={tag} className="px-1.5 py-0.5 rounded text-[9px] bg-[#1C202C] text-gray-400 truncate">
+                        <span key={tag} className="px-2 py-0.5 rounded text-[11px] font-semibold bg-[#1E2330] text-gray-200 truncate">
                           {tag}
                         </span>
                       ))}
@@ -667,39 +667,39 @@ export const HandLibraryView: React.FC<HandLibraryViewProps> = ({
                   </td>
 
                   {/* Notes */}
-                  <td className="py-3 px-2 text-right">
+                  <td className="py-3.5 px-2 text-right">
                     {hand.notes ? (
-                      <span className="text-[10px] text-gray-400 font-mono" title={hand.notes}>
+                      <span className="text-xs text-gray-300 font-mono font-semibold" title={hand.notes}>
                         Δ 1
                       </span>
                     ) : (
-                      <span className="text-gray-600">—</span>
+                      <span className="text-gray-500 font-bold">—</span>
                     )}
                   </td>
 
                   {/* Quick Fill Details & Trash Actions */}
-                  <td className="py-3 px-2 text-center" onClick={e => e.stopPropagation()}>
-                    <div className="flex items-center justify-end space-x-1">
+                  <td className="py-3.5 px-2 text-center" onClick={e => e.stopPropagation()}>
+                    <div className="flex items-center justify-end space-x-1.5">
                       {onFillHandDetails && (
                         <button
                           onClick={() => onFillHandDetails(hand)}
-                          title={missingDetails ? 'Fill in full hand details (Paste or AI Voice)' : 'Edit / replace hand history'}
-                          className={`inline-flex items-center space-x-1 px-2 py-1 rounded-lg text-[10px] font-bold whitespace-nowrap transition ${
+                          title={missingDetails ? 'Fill in full hand details (Manual, Paste, or AI Voice)' : 'Edit / replace hand history'}
+                          className={`inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold whitespace-nowrap transition ${
                             missingDetails
                               ? 'bg-amber-500/20 hover:bg-amber-500 text-amber-300 hover:text-black border border-amber-500/50'
-                              : 'bg-[#1C202C] hover:bg-[#262C3C] text-gray-400 hover:text-white opacity-60 group-hover:opacity-100'
+                              : 'bg-[#1E2330] hover:bg-[#2A3144] text-gray-200 hover:text-white opacity-85 group-hover:opacity-100'
                           }`}
                         >
-                          <FilePlus2 className="w-3 h-3 shrink-0" />
+                          <FilePlus2 className="w-3.5 h-3.5 shrink-0" />
                           <span>{missingDetails ? '+ Details' : 'Edit'}</span>
                         </button>
                       )}
                       <button
                         onClick={() => setHandToDeleteSingle(hand)}
                         title="Delete this hand"
-                        className="p-1.5 text-gray-500 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition opacity-40 group-hover:opacity-100"
+                        className="p-1.5 text-gray-400 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition opacity-65 group-hover:opacity-100"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
                   </td>
