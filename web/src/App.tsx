@@ -2,7 +2,6 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   HandRecord,
   Session,
-  PlayerProfile,
   SpotStatistic,
   Position,
   TableMateCheckIn
@@ -11,7 +10,6 @@ import {
   initializeStorage,
   getAllHands,
   getAllSessions,
-  getAllProfiles,
   getCustomPresets,
   getSettings,
   saveHand,
@@ -21,7 +19,6 @@ import {
   saveSession,
   saveMultipleSessions,
   clearCloudSyncedRecords,
-  saveProfile,
   saveSettings,
   saveCustomPreset,
   AppSettings,
@@ -34,7 +31,6 @@ import { SAMPLE_HANDS } from './data/sampleHands';
 import { TableMateDashboardView } from './components/TableMateDashboardView';
 import { HandLibraryView } from './components/HandLibraryView';
 import { InteractiveReplayer } from './components/InteractiveReplayer';
-import { PlayerProfilesView } from './components/PlayerProfilesView';
 import { MySpotsView } from './components/MySpotsView';
 import { LiveSessionPWAView } from './components/LiveSessionPWAView';
 import { AuthModal } from './components/AuthModal';
@@ -63,7 +59,6 @@ import {
   PlaySquare,
   Mic,
   Sparkles,
-  Users,
   Target,
   Settings as SettingsIcon,
   Flame,
@@ -219,7 +214,7 @@ function normalizeHandRecord(hand: HandRecord): { hand: HandRecord; changed: boo
 }
 
 export default function App() {
-  const [activeView, setActiveView] = useState<'live' | 'dashboard' | 'library' | 'replayer' | 'players' | 'spots'>(() => {
+  const [activeView, setActiveView] = useState<'live' | 'dashboard' | 'library' | 'replayer' | 'spots'>(() => {
     try {
       const isStandalone =
         window.matchMedia?.('(display-mode: standalone)').matches ||
@@ -231,7 +226,6 @@ export default function App() {
   });
   const [hands, setHands] = useState<HandRecord[]>([]);
   const [sessions, setSessions] = useState<Session[]>([]);
-  const [profiles, setProfiles] = useState<PlayerProfile[]>([]);
   const [customPresets, setCustomPresets] = useState<RangePreset[]>([]);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [authSession, setAuthSession] = useState<SupabaseAuthSession | null>(() => getStoredAuthSession());
@@ -319,10 +313,9 @@ export default function App() {
   const refreshData = useCallback(async () => {
     try {
       await initializeStorage();
-      const [allH, allS, allP, allPresets, appSettings] = await Promise.all([
+      const [allH, allS, allPresets, appSettings] = await Promise.all([
         getAllHands(),
         getAllSessions(),
-        getAllProfiles(),
         getCustomPresets(),
         getSettings()
       ]);
@@ -341,7 +334,6 @@ export default function App() {
 
       setHands(normalizedHands);
       setSessions(allS);
-      setProfiles(allP);
       setCustomPresets(allPresets);
       if (launchedInAIMode() && !appSettings.aiVoiceModeEnabled) {
         const aiEnabledSettings: AppSettings = { ...appSettings, aiVoiceModeEnabled: true };
@@ -689,21 +681,6 @@ export default function App() {
     setCustomPresets(prev => [...prev, preset]);
   };
 
-  // Update Profile Avatar
-  const handleUpdateProfileAvatar = async (profileId: string, avatarId: string, archetype: any) => {
-    const updatedProfiles = profiles.map(p => {
-      if (p.id === profileId) {
-        return { ...p, avatarSeed: avatarId, archetype };
-      }
-      return p;
-    });
-    setProfiles(updatedProfiles);
-    const target = updatedProfiles.find(p => p.id === profileId);
-    if (target) {
-      await saveProfile(target);
-    }
-  };
-
   // Delete hands
   const handleDeleteHands = async (ids: string[]) => {
     const idSet = new Set(ids);
@@ -839,22 +816,6 @@ export default function App() {
                 <Mic className="w-5 h-5" />
               </button>
             )}
-
-            {/* Player Profiles */}
-            <button
-              onClick={() => setActiveView('players')}
-              title="Player Profiles & Archetypes"
-              className={`p-2.5 rounded-xl transition relative group ${
-                activeView === 'players'
-                  ? 'bg-[#1E2330] text-primary'
-                  : 'text-gray-400 hover:text-white hover:bg-[#151720]'
-              }`}
-            >
-              <Users className="w-5 h-5" />
-              {activeView === 'players' && (
-                <span className="absolute left-0 top-2 bottom-2 w-0.5 bg-primary rounded-r" />
-              )}
-            </button>
 
             {/* My Spots */}
             <button
@@ -1041,17 +1002,6 @@ export default function App() {
             fourColorDeck={settings.fourColorDeck}
             customPresets={customPresets}
             onSaveCustomPreset={handleSaveCustomPreset}
-          />
-        )}
-
-        {activeView === 'players' && (
-          <PlayerProfilesView
-            profiles={profiles}
-            onSelectProfile={(p) => {
-              setActiveView('library');
-            }}
-            onLinkPreset={() => {}}
-            onUpdateProfileAvatar={handleUpdateProfileAvatar}
           />
         )}
 
