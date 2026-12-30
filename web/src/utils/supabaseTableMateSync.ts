@@ -521,10 +521,6 @@ function buildSynthesizedQuickLogHand(
   let netResult = 0;
   if (typeof row.profit_loss === 'number' && !Number.isNaN(row.profit_loss) && row.profit_loss !== 0) {
     netResult = row.profit_loss;
-  } else if (won) {
-    netResult = Math.max(bigBlind, Math.round((finalPot - heroInvested) * 100) / 100);
-  } else {
-    netResult = -Math.max(bigBlind, Math.round(heroInvested * 100) / 100);
   }
 
   const tags = formatOutcomeTags(row.outcome, flags);
@@ -966,8 +962,8 @@ export async function insertHandIntoSupabaseSession(
     hero_position: hand.heroPosition,
     hero_cards: heroCardsStr,
     headline: (rawFullHistoryText || hand.notes || `${heroCardsStr} ${hand.heroPosition}`).trim().slice(0, 2000),
-    pot_size: hand.totalPot,
-    profit_loss: hand.netResult,
+    pot_size: hand.needsDetails && hand.netResult === 0 ? null : hand.totalPot,
+    profit_loss: hand.needsDetails && hand.netResult === 0 ? null : hand.netResult,
     effective_stacks: `$${Math.round(hand.effectiveStack)}`,
     preflop_action: streetSummary('preflop') || null,
     flop_action: flopPrefix || streetSummary('flop') ? `${flopPrefix}${streetSummary('flop')}`.trim() : null,

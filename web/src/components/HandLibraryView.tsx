@@ -634,11 +634,17 @@ export const HandLibraryView: React.FC<HandLibraryViewProps> = ({
                     )}
                   </td>
 
-                  {/* Result (BB / $) */}
+                  {/* Result (BB / $) — hide placeholder amount on Quick Log hands without recorded P/L */}
                   <td className="py-3 px-2 font-mono font-extrabold whitespace-nowrap">
-                    <span className={hand.netResultBB >= 0 ? 'text-emerald-400' : 'text-red-400'}>
-                      {hand.netResultBB >= 0 ? `+${hand.netResultBB.toFixed(1)}` : hand.netResultBB.toFixed(1)} BB
-                    </span>
+                    {missingDetails && hand.netResult === 0 && hand.netResultBB === 0 ? (
+                      <span className="text-gray-600 font-normal" title="No amount logged yet">
+                        —
+                      </span>
+                    ) : (
+                      <span className={hand.netResultBB >= 0 ? 'text-emerald-400' : 'text-red-400'}>
+                        {hand.netResultBB >= 0 ? `+${hand.netResultBB.toFixed(1)}` : hand.netResultBB.toFixed(1)} BB
+                      </span>
+                    )}
                   </td>
 
                   {/* Tags (+ Quick Log status pill when incomplete) */}

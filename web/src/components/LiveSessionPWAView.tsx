@@ -382,16 +382,7 @@ function buildQuickLogHandRecord(
     }
   ];
 
-  const finalNet =
-    netUSD !== 0
-      ? netUSD
-      : outcome === 'wonPreflop'
-      ? Math.round(bb * 2.5)
-      : outcome === 'whiffed'
-      ? -openAmt
-      : won
-      ? openAmt * 2
-      : -openAmt;
+  const finalNet = netUSD !== 0 ? netUSD : 0;
 
   return {
     id: `tm_${generateUUID()}`,
